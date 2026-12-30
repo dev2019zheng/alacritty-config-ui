@@ -9,3 +9,9 @@ node_modules/
 /ui-*.log
 /ui-*.png
 
+
+# Platform-specific Tauri schemas generated locally; desktop schema is tracked.
+/src-tauri/gen/schemas/linux-schema.json
+/src-tauri/gen/schemas/windows-schema.json
+
+/tests/native-smoke/__pycache__/

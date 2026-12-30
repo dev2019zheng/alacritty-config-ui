@@ -66,7 +66,7 @@
 | R06 | selection.save_to_clipboard | 开关前后在真实 Alacritty 对测试文本选区验证，不能只观察 UI toggle。 |
 | R07 | scrolling.history | 0（禁用）、10000、100000边界正确写入；超上限提示且不静默丢值。 |
 | R08 | scrolling.multiplier | 常用 1–20 可调、有效整数精确输入，边界与当前实际 Alacritty/模型限制一致；不允许 NaN/小数/溢出；真实滚动验证。 |
-| R09 | cursor.blink_interval / blink_timeout | ms/s 分别校验并保存，0 秒表示不超时；在可闪烁模式真实测量间隔及停止行为，不能只测试动画。 |
+| R09 | cursor.blink_interval / blink_timeout | ms/s 分别校验并保存，s 取 0–255，0 秒表示不超时；ms 实际最短 10；在可闪烁模式真实测量间隔及停止行为，不能只测试动画。 |
 | R10 | mouse.hide_when_typing | 真实终端输入时鼠标隐藏、移动后恢复，开关单项回读。 |
 | R11 | keyboard.bindings 编辑 | 搜索、添加、编辑、删除、排序、撤销；键（含命名键/合法 scancode）、修饰键、含/排除模式、内建动作/字符可实际绑定且正确落盘，含常用 Vi/search 动作；真实快捷键触发、ReceiveChar/None 区别、同键多动作原生有序，不误删合法重复；保留未知/command 表项（不执行外部命令）。 |
 | R12 | mouse.bindings 编辑 | 鼠标按键/合法数字事件、修饰键、模式、常用动作/字符的添加、修改、搜索、删除、排序真实写回；原生支持的鼠标动作触发且复杂已有项无损；0.17 滚轮新增见 V02。 |
@@ -120,6 +120,8 @@
 | O06 | Driver.js 正式依赖及离线运行 | 固定 driver.js@1.14.0 及 lockfile、使用正式 JS/CSS 库和 MIT 许可证随包分发；不自写引擎、不走 CDN/遥测、无网络请求。断网启动应用和原型各执行完整引导、退出、重开；检查真实 bundle、许可及网络日志。原型本地 bundle 的通过不替代正式 Tauri 引导验收。 |
 
 ## 7. 证据记录与 DoD（Definition of Done）
+
+当前实际进展与逐项结果见 [VERIFICATION.md](VERIFICATION.md)。
 
 **每个 ID 单独验收**，不能用“页面完成”代替功能。每次测试应在 HANDOFF.md 或阶段验收报告中写清：ID、 commit SHA、系统/Alacritty 版本、步骤、预期与实际、截图/日志/文件 diff、Pass/Fail/Blocked/Not run、复测日期。
 

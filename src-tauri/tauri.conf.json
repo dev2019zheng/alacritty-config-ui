@@ -17,7 +17,9 @@
         "width": 1480,
         "height": 940,
         "resizable": true,
-        "center": true
+        "center": true,
+        "minWidth": 800,
+        "minHeight": 600
       }
     ],
     "security": {
@@ -31,11 +33,16 @@
     "category": "DeveloperTool",
     "shortDescription": "Visual editor for layered Alacritty configuration.",
     "longDescription": "Edit root, base, and theme Alacritty TOML files without flattening imports or bundled preset themes.",
-    "icon": ["../assets/app-icon.icns", "../assets/app-icon.ico", "../assets/app-icon.png"],
+    "icon": [
+      "../assets/app-icon.icns",
+      "../assets/app-icon.ico",
+      "../assets/app-icon.png"
+    ],
     "resources": {
       "../vendor/alacritty-theme/themes": "themes",
       "../LICENSE-APACHE": "LICENSE-APACHE",
-      "../LICENSE-MIT": "LICENSE-MIT"
+      "../LICENSE-MIT": "LICENSE-MIT",
+      "../docs/prototype/DRIVER-JS-LICENSE.txt": "DRIVER-JS-LICENSE.txt"
     },
     "windows": {
       "nsis": {

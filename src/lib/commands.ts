@@ -12,9 +12,42 @@ import type {
 export const isTauriRuntime =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+import type { FontFamilyInfo, RuntimeInfo } from "../ui/contracts";
+
+export interface RuntimeComparison {
+  runtime: RuntimeInfo; socket: string; windowId: string; windowIdVerified: boolean; config: unknown;
+  capturedAt: string; incompleteSections: string[];
+}
+
+export function detectRuntime(executable?: string) {
+  return call<RuntimeInfo>("detect_runtime", { executable: executable || null });
+}
+export function getRuntimeConfig(executable?: string, socket?: string, windowId?: string) {
+  return call<RuntimeComparison>("get_runtime_config", { executable: executable || null, socket: socket || null, windowId: windowId || null });
+}
+export function listRuntimeSockets() {
+  return call<string[]>("list_runtime_sockets");
+}
+export function listThemeDiagnostics() {
+  return call<string[]>("list_theme_diagnostics");
+}
+export function listSystemFontFaces() {
+  return call<FontFamilyInfo[]>("list_system_font_faces");
+}
+export function createConfig(path: string) {
+  return call<ConfigStateDto>("create_config", { path });
+}
+export function copyToUser(path: string) {
+  return call<ConfigStateDto>("copy_to_user", { path });
+}
+export function restoreBackup(backupPath: string) {
+  return call<ConfigStateDto>("restore_backup", { backupPath });
+}
+
 const demoRootPath = "/Users/demo/.config/alacritty/alacritty.toml";
-let mockState = createMockState(demoRootPath);
-let mockThemes = createMockThemes(mockState.rootPath);
+let mockState:ConfigStateDto;
+let mockThemes:ThemeEntryDto[];
+let mockSaved:ConfigStateDto;
 
 export function loadDefaultConfig() {
   return call<ConfigStateDto>("load_default_config");
@@ -48,8 +81,8 @@ export function listThemes() {
   return call<ThemeEntryDto[]>("list_themes");
 }
 
-export function applyThemeEntry(entry: ThemeEntryDto) {
-  return call<ConfigStateDto>("apply_theme_entry", { entry });
+export function applyThemeEntry(entry: ThemeEntryDto, customName?: string) {
+  return call<ConfigStateDto>("apply_theme_entry", { entry, customName: customName || null });
 }
 
 export function listSystemFonts() {
@@ -61,32 +94,37 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
     return invoke<T>(command, args);
   }
 
-  return mockInvoke<T>(command, args);
+  if (import.meta.env.DEV) return mockInvoke<T>(command,args);
+  throw new Error("Native Tauri runtime required");
 }
 
 async function mockInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if(!mockState){mockState=createMockState(demoRootPath);mockThemes=createMockThemes(mockState.rootPath);mockSaved=structuredClone(mockState);}
   switch (command) {
     case "load_default_config": {
       mockState = createMockState(demoRootPath);
       mockThemes = createMockThemes(mockState.rootPath);
+      mockSaved = structuredClone(mockState);
       return mockState as T;
     }
     case "load_config": {
       const path = String(args?.path ?? demoRootPath);
       mockState = createMockState(path);
       mockThemes = createMockThemes(mockState.rootPath);
+      mockSaved = structuredClone(mockState);
       return mockState as T;
     }
     case "reload_config": {
+      mockState = structuredClone(mockSaved);
       return mockState as T;
     }
     case "save_config": {
       mockState = { ...mockState, dirty: false };
+      mockSaved = structuredClone(mockState);
       return mockState as T;
     }
     case "update_config": {
       const merged = structuredClone(args?.merged as EditorConfig);
-      merged.general.import = buildImports(mockState.rootPath, mockState.basePath, mockState.activeThemePath);
       mockState = { ...mockState, merged, dirty: true };
       return mockState as T;
     }
@@ -130,18 +168,27 @@ async function mockInvoke<T>(command: string, args?: Record<string, unknown>): P
       const nextMerged = structuredClone(mockState.merged);
       applyThemeFragment(nextMerged, entry.fragment);
       const activeThemePath = entry.source === "BundledPreset" || entry.source === "LocalPreset"
-        ? `${dirname(mockState.rootPath)}/themes/custom/${slugify(entry.name)}.toml`
+        ? `${dirname(mockState.rootPath)}/themes/custom/${slugify(String(args?.customName || entry.name))}.toml`
         : entry.path;
       nextMerged.general.import = buildImports(mockState.rootPath, mockState.basePath, activeThemePath);
       mockState = {
         ...mockState,
         merged: nextMerged,
         activeThemePath,
-        dirty: false,
+        dirty: true,
       };
-      mockThemes = createMockThemes(mockState.rootPath);
+      if (!mockThemes.some(theme => theme.path === activeThemePath)) mockThemes.push({ ...entry, name: String(args?.customName || entry.name), path: activeThemePath, source: "CustomTheme" });
       return mockState as T;
     }
+    case "detect_runtime": return {
+      version: null, executable: null, platform: "Browser demo", ipcSupported: false,
+      wheelBindings: false, viActions: false, resizeIncrements: false,
+      error: "Native Alacritty detection requires Tauri",
+    } as T;
+    case "list_runtime_sockets": case "list_theme_diagnostics": return [] as T;
+    case "list_system_font_faces": return [] as T;
+    case "get_runtime_config": throw new Error("IPC is not available in browser demo");
+    case "create_config": case "copy_to_user": case "restore_backup": throw new Error("Native file action requires Tauri");
     case "list_system_fonts": {
       return [
         "Berkeley Mono",
@@ -169,7 +216,7 @@ function createMockState(rootPath: string): ConfigStateDto {
     rootPath,
     basePath,
     activeThemePath,
-    dirty: false,
+    dirty: false, readOnly: false, backups: [], warnings: [], files:{root:{exists:false,writable:false,staged:false},base:null,theme:null},
   };
 }
 
@@ -181,6 +228,15 @@ function createMockThemes(rootPath: string): ThemeEntryDto[] {
       name: "Tokyo Night",
       path: `${rootDir}/themes/themes/tokyo-night.toml`,
       source: "BundledPreset",
+      background: "#0F111A",
+      foreground: "#C5D1EB",
+      accent: "#7AA2F7",
+      cyan: "#7FDBCA",
+    }),
+    createThemeEntry({
+      name: "Tokyo Night",
+      path: `${rootDir}/themes/custom/tokyo-night.toml`,
+      source: "CustomTheme",
       background: "#0F111A",
       foreground: "#C5D1EB",
       accent: "#7AA2F7",
@@ -266,7 +322,7 @@ function createDefaultEditorConfig(): EditorConfig {
       },
       vi_mode_style: "None",
       unfocused_hollow: true,
-      thickness: 0.15,
+      thickness: 0.15, blink_interval: 750, blink_timeout: 5,
     },
     selection: {
       semantic_escape_chars: ',│`|:"\' ()[]{}<>\t',
@@ -278,7 +334,7 @@ function createDefaultEditorConfig(): EditorConfig {
       italic: { family: "Menlo", style: "Italic" },
       bold_italic: { family: "Menlo", style: "Bold Italic" },
       size: 11.25,
-      builtin_box_drawing: true,
+      builtin_box_drawing: true, offset: { x: 0, y: 0 }, glyph_offset: { x: 0, y: 0 },
     },
     window: {
       padding: { x: 10, y: 10 },
@@ -287,15 +343,15 @@ function createDefaultEditorConfig(): EditorConfig {
       opacity: 0.96,
       blur: false,
       option_as_alt: "None",
-      dynamic_title: true,
+      dynamic_title: true, dimensions: { columns: 0, lines: 0 }, startup_mode: "Windowed", level: "Normal", resize_increments: false, title: "Alacritty",
     },
-    colors: createDefaultColors(),
+    colors: createDefaultColors(), keyboard: { bindings: [] }, mouse: { hide_when_typing: false, bindings: [] },
   };
 }
 
 function createDefaultColors(): Colors {
   return {
-    draw_bold_text_with_bright_colors: true,
+    draw_bold_text_with_bright_colors: true, dim: null, transparent_background_colors: false, vi_mode_cursor: { text: "CellBackground", cursor: "CellForeground" }, search: { matches: { foreground: "#181818", background: "#ac4242" }, focused_match: { foreground: "#181818", background: "#f4bf75" } },
     primary: {
       background: "#0F111A",
       foreground: "#C5D1EB",

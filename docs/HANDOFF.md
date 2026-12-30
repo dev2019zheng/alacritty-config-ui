@@ -1,7 +1,7 @@
 # 开发交接与当前状态
 
 最后更新：2026-12-30 · 基线 v0.2.2（b76cd40）
-当前状态：**PRD v1.2：Approved；六页方向、0.17.0 扩展范围及可选的简短新手引导与第三方库需求已由产品负责人确认，最终修订交互原型获产品负责人确认并授权正式开工；开始 F0/B0，原生验收仍 Not run。**
+当前状态：**PRD v1.2：Approved；六页方向、0.17.0 扩展范围及可选的简短新手引导与第三方库需求已由产品负责人确认，最终修订交互原型获产品负责人确认并授权正式开工；首轮 F0/B0/B1/F1/F2/F3 已集成，I1/Q1 进行中；原生完整验收仍 Not run。**
 
 ## 快速接力
 
@@ -24,23 +24,35 @@
 - 当前 GitHub 连接身份 mini-d-95：读取可用，仓库元数据返回 push=false（已复查）；未尝试绕开权限写入。文档已本地提交 docs/ui-redesign-prd，产品负责人明确选择 Fork + PR（不直接写上游 master）；远端同步等待 Fork 账号完成登录。
 - 最新版兼容审查：[COMPATIBILITY.md](COMPATIBILITY.md)，最新正式版 0.17.0，V01–V07 与 P0 常用扩展（含搜索高亮和键鼠绑定）已批准并纳入 v1.1；v1.1 浏览器已验证；0.17.0 及旧版原生测试尚未执行。
 
-## 当前任务
+## 当前任务与交付证据
 
-| ID | 状态 | 下一步 |
+| ID | 状态 | 结果与下一步 |
 |---|---|---|
-| D0 | Done | 产品负责人已确认六页布局、v1.1 扩展及 v1.2 低打扰新手引导范围；无需重复确认同一方向。 |
-| D1 | Done | v1.2 修订版：[prototype/README.md](prototype/README.md)。保留 v1.1 的高级控件、快捷键/版本/IPC 状态；新增可选新手引导，主要浏览器交互已验证；产品负责人已确认最终原型与主题直接保存流程，批准实施。 |
-| F0/B0 | In progress | 统一 Shell、组件、数据契约和无损写入；独立工作树实现。 |
-| F1/F2/F3 | Not started | 按公共契约拆分主题/配色、窗口/字体/终端、配置/预览，准备并行实现。 |
-| I1/Q1/R0 | 未开始 | 集成与真实原生验收；实现全部功能才交付。 |
+| D0/D1 | Done | 产品负责人批准 PRD v1.2 与最终交互原型，包括五步引导与主题直接保存；本地文档分支 docs/ui-redesign-prd（e3e14bc）。 |
+| F0 | In progress | 统一 Shell、明暗 Token、双语偏好、Driver.js 1.14.0（原始提交 3f8b1f7、38e3156）；真实 React 浏览器五步导览通过；原生窄窗/无障碍仍未验收。 |
+| B0 | In progress | 配置图/类型/命令、递归 import、TOML 1.1、显式保存、备份与冲突检查、37 项 core Rust fixture 测试通过（原始提交 a168280、1713246、e5afb78、0d8be17、96fb314、162e11f）；Tauri 命令宿主未验证。 |
+| B1 | In progress | 原生版本/平台探测、真实字体样式、IPC 读取（bd2b5d8），实际 Tauri 链接版本探测测试三版本通过、真实字体族/样式及 IPC 参数/缺失单测通过；真实 Unix socket 与运行 IPC 未验收。 |
+| F1 | In progress | 主题及配色页（c36b1ea），专项回归通过，浏览器选中直接保存/确认/取消/HEX 校验与预览通过；真实读写未验证。 |
+| F2 | In progress | 窗口、字体、终端及快捷键（f3cf120），数值/字体/绑定规则单测通过；浏览器六页与透明度联动通过，原生未验证。 |
+| F3 | In progress | 配置/预览、统一草稿与真实 Tauri 独立窗口入口、只读 IPC 对比，集成在 feat/ui-redesign；浏览器配置页、版本不可用和预览通过；独立 Tauri 窗口、库/本地 I/O 未验证。 |
+| I1 | In progress | 已合入独立分支，npm typecheck/build/test 通过；持续审查数据安全和端到端缺陷。 |
+| Q1 | Blocked | 初次编译缺 GTK/GObject/WebKit 开发包，已用真实 Debian dev 包在工作区私有 sysroot 解决；原生 check、Clippy、链接与实际构建通过。真实窗口启动仍因无显示 Failed to initialize GTK，Unix socket 创建 EPERM。三平台真实 Tauri/运行 IPC/安装包仍须 CI/实际桌面验证。增设 PR 专用 Linux GUI/IPC WebDriver smoke（166bac9），等待 Fork PR 首次运行。 |
+| R0 | Blocked | 上游仅读；用户授权使用 Fork + PR。Fork 尚未创建，等待 GitHub 登录。文档 PR 优先，功能 PR 在完成集成验证后使用独立分支；不擅自合并或发布。 |
+
+### 本轮验证记录（2026-12-30）
+
+- Node：`npm ci`、`npm run typecheck`、`npm run build`、`npm test` 通过。npm test 包含 24 项 Token 对比度、F1/F2 规则与双语渲染、草稿/失败恢复、IPC 差异比较和原型状态回归。开发预览经 Chromium 实测六页导航、主题 Save 启用/取消/确认保存、HEX 无效禁用/合法即时预览、跨页透明度、保存后禁用、明暗切换不激活 Save。字体和 IPC 在浏览器演示中明确不可用。浏览器不写文件，不计作 native Pass。
+- Rust stable 1.101.0 在工作区安装。仓库 `tests/native-core` 独立核心 crate 直接引用本分支的 config_graph/config_types/theme_catalog/dto，使用锁定依赖，`cargo test --locked --manifest-path tests/native-core/Cargo.toml` 37/37，`cargo clippy --locked --manifest-path tests/native-core/Cargo.toml --all-targets -- -D warnings` 通过；包括真实临时文件、嵌套/顺序 import、单文件/inline TOML 1.1 注释与未知字段、预设阶段化、外部冲突/备份恢复、全扩展字段与复杂绑定 round-trip、安全用户复制、放弃未保存预设副本、复杂绑定禁改、显式 dim 调色板与真实文件状态。四来源目录分类、同名路径和坏/空文件恢复通过；真实子模块 174 个可用预设逐个在隔离临时配置执行 stage → Save → 重读路径，174/174 成功、0 诊断、0 改写原预设；未调用实际运行中的 Alacritty。另在原命令体剥离 Tauri attribute 和 State shim 的独立测试验证 1 项，非 Tauri 原生测试。**不包含 Tauri 宿主。** 原生 crate 单测已加入源码，安装标准 Tauri prerequisites 后执行 README 的 cargo 命令。
+- B1 独立 Rust 测试实际运行 font-kit（发现 290 个字体族、560 个样式）、Alacritty 0.15.1 二进制检测；7 项通过。另以仓库 check_alacritty_parser 示例生成真实临时 TOML，调用 0.15.1 CLI migrate --dry-run，退出 0 且文件字节不变；只验证 CLI 解析，不是终端渲染/有效配置。0.16.1/0.17.0 从官方锁定版本源码构建，与 0.15.1 一起运行真实版本探测及 native-generated TOML 的 CLI dry-run，三版本均通过；0.17 多行 TOML 1.1 及实际导入文件 dry-run 无修改。IPC JSON/参数/超时基于 fixture，真实 Unix socket 创建 EPERM，真正运行 IPC 未验收。
+- 原生 `cargo check --locked`、`cargo clippy --locked --all-targets --all-features -- -D warnings`、`cargo fmt --all -- --check` 与 `cargo build --locked --features tauri/custom-protocol` 均通过（Linux ELF 已链接，无缺失动态库）。完整 `cargo test` 41 Pass/1 Fail（socket EPERM）/1 ignored；过滤明确不可用 socket 测试后 41 Pass、3 个真实版本 ignored probe 另行分别通过。实际 GUI 启动失败 Failed to initialize GTK（无图形显示），不能宣称桌面验收。详见 [VERIFICATION.md](VERIFICATION.md)。CI 更新为 `npm test` 与目标平台原生 cargo tests；Driver.js 许可证加入三平台包检查。新增 PR 专用 Linux smoke：真实 production binary 与 Xvfb/WebKitWebDriver、固定 tauri-driver 2.2.0、Alacritty 0.17.0，五步导览、主题直接保存，校验文件哈希/重载，以及启动真实隔离终端后只读 IPC（运行字号与文件不同、未报告字段）；脚本语法/工作流 YAML/CLI entry 静态检查通过。CI 尚未触发、真实 GUI/IPC 与安装包未全验收，85 项逐项状态已登记，见 ACCEPTANCE。
 
 ## 风险和首批测试关注点
 
-- 当前 Tauri 实现的 `apply_theme_entry` 会直接 save，需统一显式保存语义和避免隐式写入。
-- `current_imports()` 现只重建 Base/Theme 两项，单文件及额外 import 场景、缺失拥有文件需测试与补齐，避免保存破坏配置。
+- 基线 Tauri 的 `apply_theme_entry` 曾直接 save；本分支已改为阶段化，需通过真实 Tauri 入口验收，不只测试配置图。
+- 基线导入重建缺陷已用配置图重构和 fixture 覆盖；仍需真实 Alacritty 对导入优先级、缺失场景进行验证。
 - 0.17.0 主验收、0.16.1/0.15.1 版本回归；TOML 1.1 无损编辑（现有 ensure_table/ensure_subtable 可能覆盖 inline table）、真实 executable/version 门控、IPC 只读比较及缺失键鼠字段、系统 fallback 只读副本安全、绑定顺序/合法多动作须优先写 fixture 和原生验证。
 - Driver.js 引导要固定 1.14.0 及许可证、本地打包；首次提示不得自动开始或写 TOML，对无配置/重复进入/锚点缺失安全处理；清理叠层、焦点与监听器，验证明暗/窄窗/键盘/离线行为。
-- 当前使用 CSS 硬编码 white / rose 等、采用大圆卡片和深色固定预览层；应集中 Token 并建立视觉快照。
+- 基线硬编码样式已替换为集中 Token；原生窗口视觉快照与 800×600 验收未完成。
 - 原生 GUI 需要有 GTK/WebKit 或真实 macOS/Windows 环境；如果使用 CI 十足说明实际运行范围，保留截图/日志证据，不把 build 成功当 UI 验收。
 
 ## 通用交接模板（每阶段追加或更新当前节点）

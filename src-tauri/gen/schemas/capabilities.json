@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capability for the desktop application","local":true,"windows":["main"],"permissions":["core:default","dialog:default"]}}
+{"default":{"identifier":"default","description":"Default capability for the desktop application","local":true,"windows":["main","terminal-preview"],"permissions":["core:default","dialog:default","core:webview:allow-create-webview-window","core:window:allow-set-focus","core:window:allow-close"]}}

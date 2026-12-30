@@ -1,0 +1,109 @@
+# v1.2 实施验收记录（第一轮集成）
+
+日期：2026-12-30。对应 [验收矩阵](ACCEPTANCE.md) 全部 85 项；实现分支 `feat/ui-redesign`，功能集成基线 `30fa357`。本记录区分已运行的部分证据与每项完整验收，不能用单元测试或浏览器示例当作真实 Alacritty GUI 通过。
+
+## 已实际取得的证据
+
+- **L（实际构建及编译）**：`npm ci`、`npm run typecheck`、`npm test`、`npm run build`。用真实 Debian GTK/WebKit 开发包解包到私有工作区、真实运行库链接，`cargo check --locked`、`cargo clippy --locked --all-targets --all-features -- -D warnings`、`cargo fmt --all -- --check` 均通过；未修改系统安装。真实 Tauri 原生测试代码成功编译、链接、执行；`cargo build --locked --features tauri/custom-protocol` 成功构建 Linux ELF（动态库解析无缺失），启动失败 Failed to initialize GTK（云端无图形显示）。此为实际带嵌入前端的 debug binary，不是已打包 release。
+- **N（实际 Tauri 链接 Rust 单测）**：`cargo test --locked --all-targets --all-features` 41 Pass、1 Fail（UnixListener::bind 沙箱 EPERM）、1 ignored（需显式指定真实二进制）；`-- --skip explicit_socket_read` 41 Pass、0 Fail、1 ignored、1 filtered。3 个实际安装版本另以 ignored 测试明确传路径/版本，各通过。沙箱限制没有绕开。
+- **C（真实临时配置核心测试）**：`cargo test --locked --manifest-path tests/native-core/Cargo.toml` 37 Pass（35 核心单测 + 2 目录/全主题测试）；四源真实目录分类、同名精确路径与坏文件恢复，174/174 内置主题实际阶段化、Save、重读；0 诊断、0 失败、原始预设字节不变。核心 Clippy 无警告。该测试重复覆盖 N 的核心模块，不叠加成独立验收项。
+- **A（真实 Alacritty CLI）**：0.15.1、0.16.1、0.17.0 实际二进制版本探测/能力检查均通过；`check_alacritty_parser` 示例对三个版本实际执行 `migrate --dry-run`，editor 生成的临时 TOML 被解析且文件字节不变。0.17 单独多行 inline TOML 1.1/导入 fixture parser 通过。不是实际终端启动、有效配置或运行 IPC 验收。
+- **F（前端回归）**：`npm test`包含 Token (24 项)、主题/配色、F2 数值/字体/绑定规则、草稿/失败恢复/直接保存、IPC 对比、设计原型；通过。
+- **B（实际 React 开发入口 Chromium）**：开发示例数据，明确不写真实文件。实测六页导航、主题 Save 启用/取消/确认、HEX 非法阻止保存/合法实时预览、跨页透明度、保存后禁用、明暗切换不激活保存；独立浏览器窗口同步主题/透明度、关闭保持草稿；实际 5 步引导走完仍为 Saved。
+- **D（真实 Driver.js React fixture）**：首次邀请、1/5–5/5、Back、Done、Skip、关闭、Escape、遮罩退出、重开、焦点恢复、切页回原位置、偏好重载、折叠预览备用锚点通过；未触发 fixture 写入。
+
+## 阻塞与下一步
+
+无 DISPLAY/WAYLAND，创建 Unix socket 即 EPERM。实际 Tauri GUI、运行 Alacritty 的 IPC/渲染/真实交互不应被当作已验收。Mac/Windows/Linux X11/Wayland 的真实应用、800×600/DPI、辅助技术、性能、断网安装包和签名/公证也未完成。代码和文档已就绪本地分支；提交到 Fork 后用 CI 及有图形显示的测试环境完成上述验证，任何未完成项不得用于正式发布。上游 master 未改。 已增加 [Linux GUI/IPC 专用 PR smoke](../tests/native-smoke/README.md)，在 Xvfb 中测试真实生产态 Tauri 五步导览与主题 direct Save/重载、实际 0.17 终端与只读 IPC；固定依赖版本，临时配置，静态检查通过，实际 CI 尚未运行。
+
+## 完整验收状态
+
+下表逐项登记部分可复查证据；Pass 表示该项定义的实际 fixture 已通过（不延伸到其他平台或 GUI）；Blocked 表示完整验收需要目前不可用的实际桌面、IPC 或多平台 CI，Not run 表示完整测试本轮尚未执行。部分验证通过不替代 Full Pass。
+
+| ID | 功能 | 本轮部分证据及未覆盖项 | 完整验收 |
+|---|---|---|---|
+| G01 | 默认 TOML 探测 | N 默认路径 Unix/Windows、TOML/YAML 优先级；实际用户环境启动未验收。 | Blocked |
+| G02 | Open Config | N 单文件/复杂导入读取；原生文件选择器、取消和权限错误未验收。 | Blocked |
+| G03 | Reload | N 真实临时文件重读；F 草稿失败恢复，实际窗口重载未验收。 | Blocked |
+| G04 | Save | N/C 显式保存和实际文件回读、F 失败重试、B 模拟选择后直接保存；Tauri 前端调用与实际重启未验收。 | Blocked |
+| G05 | 文件安全 | N/C 实际临时文件语义/字节、inline table 与注释、未知字段、导入、非目标文件不动均通过；跨平台权限单独见 G07。 | Pass |
+| G06 | 未保存保护 | F save/retry/revert、B 页面草稿；原生关闭窗口与取消保护未验收。 | Blocked |
+| G07 | 外部变更/恢复 | N/C 外部冲突、备份恢复、文件写权限 fixture；真实磁盘满和事务故障未验收。 | Blocked |
+| G08 | 草稿一致性 | F 即时草稿与串行 native draft、B 跨页联动；真实输入竞态/性能未验收。 | Blocked |
+| G09 | 应用主题 Light/Dark | F 24 项 Token 对比、B 明暗切换保持保存禁用；原生重启偏好与所有弹层未验收。 | Blocked |
+| G10 | UI 语言 | F 双语组件、B 中英文/暗亮偏好；全页原生重启未验收。 | Blocked |
+| T01 | 主题目录 | C 174 个实际子模块文件均加载，另外四来源同名 path 分类、坏/空文件诊断恢复测试通过；实际原生目录 UI 未验收。 | Blocked |
+| T02 | 搜索和过滤 | F 主题搜索/筛选组件，设计原型回归；实际 174 项原生搜索性能未验收。 | Blocked |
+| T03 | 真实缩略图和 Current | F 颜色样例、精确路径、部分字段继承；C 174 个实际主题读取；全部原生缩略图视觉未验收。 | Blocked |
+| T04 | 选择与预览 | B 选中→Save 可用、取消无写入；N/C 阶段化；真实 Tauri 文件哈希未验收。 | Blocked |
+| T05 | 复制预设 | C 174/174 预设复制→Save→重读且原件字节不变，N 放弃副本/冲突；原生 UI 未验收。 | Blocked |
+| T06 | 激活本地/自定义 | N/C 实际 import 与主题文件回读、B 应用后状态；真实 Tauri 激活/重启未验收。 | Blocked |
+| C01 | colors.primary.background、foreground | F HEX 校验、B 无效禁用/合法立即预览、N 数据回写；原生颜色未验收。 | Blocked |
+| C02 | dim_foreground、bright_foreground（旧版可编辑；当前退化） | F 可选值校验/撤销，N 扩展字段 round-trip；实际终端原色未验收。 | Blocked |
+| C03 | normal ANSI 8 色（当前仅展示） | F 色板控件渲染，N/C 实际预设数据；实际终端色位未验收。 | Blocked |
+| C04 | bright ANSI 8 色（当前仅展示） | F 色板控件渲染，N/C 实际预设数据；实际终端亮色未验收。 | Blocked |
+| C05 | colors.cursor.text、cursor（旧版） | F Cell/RGB 别名，N 实际颜色字段；实际终端光标未验收。 | Blocked |
+| C06 | colors.selection.text、background（旧版） | F Cell/RGB 别名，N 实际颜色字段；实际终端选区未验收。 | Blocked |
+| C07 | colors.draw_bold_text_with_bright_colors | F 开关、N 字段模型；实际粗体呈现未验收。 | Blocked |
+| C08 | colors.dim 八色 | F 自动 Dim，N 显式 Dim 与自动值切换，C 174 主题；实际暗色未验收。 | Blocked |
+| C09 | colors.transparent_background_colors | F 组件、N 扩展字段回读；Alacritty 实际透明背景未验收。 | Blocked |
+| C10 | colors.vi_mode_cursor | F 别名控件、N 扩展字段回读；真实 Vi 光标未验收。 | Blocked |
+| C11 | colors.search.matches / focused_match | F 别名/高亮控件、N 扩展字段回读；实际搜索未验收。 | Blocked |
+| W01 | window.opacity | F 数字校验、B 即时透明度、A CLI parser；原生窗口透明未验收。 | Blocked |
+| W02 | padding.x/y 与 dynamic_padding | F 数值/控制，A CLI parser，N 回读；真实 padding 行为未验收。 | Blocked |
+| W03 | decorations | F 选项，B 浏览器页及预览；OS 装饰行为未验收。 | Blocked |
+| W04 | blur、dynamic_title | F 开关、N 模型；OS blur/dynamic title 未验收。 | Blocked |
+| W05 | option_as_alt | F 版本/平台限制；原生 macOS Option 键未验收。 | Blocked |
+| W06 | window.dimensions | N 独立尺寸从 0 编辑，F 数值校验；真实窗口启动尺寸未验收。 | Blocked |
+| W07 | window.startup_mode | F 平台选择、N round-trip；真实三类启动模式未验收。 | Blocked |
+| W08 | window.title | F 字段、N round-trip；真实窗口标题未验收. | Blocked |
+| F01 | 系统字体发现 | N font-kit 真实 Linux 字体族检测；其他 OS 与原生选择器未验收。 | Blocked |
+| F02 | normal、bold、italic、bold_italic family | F 四字形选择规则，N 模型与实际 font-kit；真实四字形渲染未验收。 | Blocked |
+| F03 | 四组 font style（当前只读/旧版支持） | N 真实 Linux 字体样式检测与名称测试，F 样式规则；真实四种字形匹配未验收。 | Blocked |
+| F04 | font.size | F 数值校验，A editor-generated TOML parser；真实字号未验收。 | Blocked |
+| F05 | builtin_box_drawing | F 开关/样例、N 模型；真实 box drawing 未验收。 | Blocked |
+| F06 | font.offset.x/y | N 扩展字段 round-trip，F 数值规则，A CLI parser；真实字距/行距未验收。 | Blocked |
+| F07 | font.glyph_offset.x/y | N 扩展字段 round-trip，F 数值规则，A CLI parser；真实位移未验收。 | Blocked |
+| R01 | cursor.style.shape | F 组件、B 预览，A CLI parser；真实光标未验收。 | Blocked |
+| R02 | cursor.style.blinking | F 选择、N 字段模型，A CLI parser；真实闪烁未验收。 | Blocked |
+| R03 | cursor.thickness、unfocused_hollow | F 数值、B 预览控件，N 字段；真实厚度/焦点未验收。 | Blocked |
+| R04 | cursor.vi_mode_style | F Follow/Independent、N 字段；真实 Vi 模式未验收。 | Blocked |
+| R05 | selection.semantic_escape_chars | F 编辑字段，N 模型；实际选词未验收。 | Blocked |
+| R06 | selection.save_to_clipboard | F 开关、N 模型；真实复制到剪贴板未验收。 | Blocked |
+| R07 | scrolling.history | F 数值、A CLI parser，N 真实文件；真实滚动历史未验收。 | Blocked |
+| R08 | scrolling.multiplier | F 数值范围、N 真实文件；实际滚动倍率未验收。 | Blocked |
+| R09 | cursor.blink_interval / blink_timeout | N 上游 10ms/0–255s 边界和无损保存、F 校验；真实闪烁周期未验收。 | Blocked |
+| R10 | mouse.hide_when_typing | F 开关、A CLI parser，N 真实文件；实际隐藏鼠标未验收。 | Blocked |
+| R11 | keyboard.bindings 编辑 | F 绑定规则/冲突/只读，N 多导入数组拼接、行归属/复杂绑定；真实键盘触发未验收。 | Blocked |
+| R12 | mouse.bindings 编辑 | F 鼠标事件/版本门控、N 跨文件归属，A 0.17 WheelUp parser；实际鼠标触发未验收。 | Blocked |
+| K01 | general.live_config_reload | N legacy/general 优先级与安全 patch、A 三版本 parser；实际 live_reload 未验收。 | Blocked |
+| K02 | Root/Base/Theme 路径及文件选择（旧版） | N 路径、真实存在与权限，B 配置页；Tauri 对话框取消及真实路径选择未验收。 | Blocked |
+| K03 | general.import 完整链 | N 递归导入顺序、重复/缺失/循环、旧顶层别名及数组拼接；真实 Alacritty 有效配置未验收。 | Blocked |
+| K04 | 单文件/缺少图层/复杂图层 | N 单文件、缺少图层/复杂导入；真实窗口加载未验收。 | Blocked |
+| K05 | 归属与变更预览 | N owner 安全 patch，B 配置页摘要；真实路径/字段 diff 端到端未验收。 | Blocked |
+| K06 | 保存备份、恢复 | N 真实备份/恢复及冲突测试；真实 Tauri 恢复 UI 未验收。 | Blocked |
+| K07 | 真实版本检测与能力门控 | N/A 三个真实版本探测及门控、B 未安装演示；各真实 OS 门控未验收。 | Blocked |
+| K08 | 高级组配置 | F 组件与输入规则，B 高级窗口/终端，D 引导；全部窄屏及键盘流程未验收。 | Blocked |
+| P01 | 内嵌预览 | B 主题、HEX、透明度即时预览；其余配置样例未逐项原生验证。 | Blocked |
+| P02 | 独立预览（旧版有、当前退化） | B 真实浏览器独立窗口同步换主题与透明度、关闭保留草稿；原生 Tauri 独立窗口未验收。 | Blocked |
+| P03 | 折叠/拖动/窄屏 | D 折叠预览替代锚点；800×600 等窗口尺寸/DPI/拖宽未实际测量。 | Not run |
+| P04 | 实际 Alacritty | A 三版本真实 parser/探测，无法启动窗口；真实终端交互未验收。 | Blocked |
+| E01 | 加载/异常/空状态 | N 诊断、F 输入异常/失败恢复，B 浏览器原型；真实文件/GUI 恢复路径未验收。 | Blocked |
+| E02 | 输入与键盘 | F 输入校验及 D Escape/Back/Next；所有平台快捷键/焦点未验收。 | Blocked |
+| E03 | 双主题视觉 | F 24 项核心 Token 对比，B 双主题与页面；12 张原生图及弹层/窄窗未全部采集。 | Not run |
+| E04 | 真正的生产态 | L 生产构建及真实 native link，生产不调用 mock；真实生产桌面入口未验收。 | Blocked |
+| E05 | 性能 | C 174 主题临时文件测试通过；未测原生 UI 性能，不能当指标达标。 | Not run |
+| E06 | CI 与打包 | L npm、cargo check/clippy/fmt、原生编译链接；Unix socket 受限，CI/三平台安装包未跑。 | Not run |
+| V01 | TOML 1.1 无损往返 | N/C TOML 1.1 inline/comment/未知字段；A 三版本真实 parser 与 0.17 多行临时 fixture；真实启动未验收。 | Blocked |
+| V02 | 0.17 WheelUp/WheelDown | N/F 版本门控和扩展绑定回写，A 0.17 WheelUp parser；两个滚轮事件原生触发未验收。 | Blocked |
+| V03 | window.resize_increments | N/A 版本门控，F 选择开关；真实 macOS X11/Wayland resize 未验收。 | Blocked |
+| V04 | 0.16+ IPC get-config | N 真正链接的版本/参数/JSON 缺失/超时逻辑，socket 单测沙箱 EPERM；未执行真实 IPC。 | Blocked |
+| V05 | 系统配置 fallback | N 真实只读 fixture/副本原件不变、Unix/Windows 路径顺序；真实系统安装路径未验收。 | Blocked |
+| V06 | Vi 动作与 Unicode 回归 | N/A 版本门控，F 绑定/Unicode 样例；原生 Vi/Unicode 17 渲染未验收。 | Blocked |
+| V07 | window.level | N 扩展字段 round-trip、F 控件，A 0.17 parser；实际置顶未验收。 | Blocked |
+| O01 | 首次内联邀请、无可用配置 | D React 初次邀请、关闭重挂载及偏好；完整无配置/实际保存和原生重启未验收。 | Blocked |
+| O02 | 五步可选教程、无副作用 | D/B 真实 Driver.js 五步 1/5–5/5、完成无草稿修改；真实 Tauri 配置 SHA/原生命令记录未验收。 | Blocked |
+| O03 | 无负担退出和本地持久化 | D Back/Skip/关闭/Escape/遮罩/重开持久化；原生重启及每步各退出方式未验收。 | Blocked |
+| O04 | 生命周期及锚点 | D 页面还原/焦点/遮罩清理/折叠备用锚点；真 Tauri 窗口关闭及内存监听未验收。 | Blocked |
+| O05 | 双主题、键盘、响应式与无障碍 | D/F 英中/明暗/键盘退出/对比度；800×600、辅助技术与真实原生焦点未验收。 | Not run |
+| O06 | Driver.js 正式依赖及离线运行 | D/F 真实 npm 1.14.0（锁定、MIT 许可）、本地包及无 CDN；真实安装包断网路径未验收。 | Not run |

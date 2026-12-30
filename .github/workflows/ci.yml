@@ -39,6 +39,9 @@ jobs:
       - name: Type-check frontend
         run: npm run typecheck
 
+      - name: Frontend regression tests
+        run: npm test
+
       - name: Build frontend
         run: npm run build
 
@@ -50,6 +53,9 @@ jobs:
 
       - name: Run tests
         run: cargo test --all-targets --all-features
+
+      - name: Verify bundled catalog and desktop-independent native core
+        run: cargo test --locked --manifest-path tests/native-core/Cargo.toml
 
   package-smoke:
     needs: verify
@@ -102,6 +108,10 @@ jobs:
             libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf
+
+      - name: Run native regression tests on target platform
+        if: runner.os != 'macOS'
+        run: cargo test --all-targets --all-features
 
       - name: Generate app icon assets
         run: ${{ matrix.python }} scripts/generate_app_icon.py

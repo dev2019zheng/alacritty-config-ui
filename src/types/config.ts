@@ -22,6 +22,8 @@ export interface CursorStyleConfig {
 export type ViModeStyle = "None" | CursorStyleConfig;
 
 export interface CursorConfig {
+  blink_interval: number;
+  blink_timeout: number;
   style: CursorStyleConfig;
   vi_mode_style: ViModeStyle;
   unfocused_hollow: boolean;
@@ -38,7 +40,11 @@ export interface FontFace {
   style: string;
 }
 
+export interface Offset { x: number; y: number; }
+
 export interface FontConfig {
+  offset: Offset;
+  glyph_offset: Offset;
   normal: FontFace;
   bold: FontFace;
   italic: FontFace;
@@ -48,6 +54,8 @@ export interface FontConfig {
 }
 
 export interface ThemeFontConfig {
+  offset: Offset;
+  glyph_offset: Offset;
   normal: FontFace;
   bold: FontFace;
   italic: FontFace;
@@ -64,6 +72,11 @@ export type Decorations = "Full" | "Transparent" | "Buttonless" | "None";
 export type OptionAsAlt = "OnlyLeft" | "OnlyRight" | "Both" | "None";
 
 export interface WindowConfig {
+  dimensions: { columns: number; lines: number };
+  startup_mode: "Windowed" | "Maximized" | "Fullscreen" | "SimpleFullscreen";
+  level: "Normal" | "AlwaysOnTop";
+  resize_increments: boolean;
+  title: string;
   padding: Padding;
   dynamic_padding: boolean;
   decorations: Decorations;
@@ -101,7 +114,13 @@ export interface NamedColors {
   white: HexColor;
 }
 
+export interface SearchMatch { foreground: CellColor; background: CellColor }
+
 export interface Colors {
+  dim: NamedColors | null;
+  transparent_background_colors: boolean;
+  vi_mode_cursor: CursorColors;
+  search: { matches: SearchMatch; focused_match: SearchMatch };
   draw_bold_text_with_bright_colors: boolean;
   primary: PrimaryColors;
   cursor: CursorColors;
@@ -110,7 +129,19 @@ export interface Colors {
   bright: NamedColors;
 }
 
+export interface Binding {
+  [key: string]: unknown;
+  key?: string | number;
+  mouse?: string | number;
+  mods?: string;
+  mode?: string;
+  action?: string;
+  chars?: string;
+}
+
 export interface EditorConfig {
+  mouse: { hide_when_typing: boolean; bindings: Binding[] };
+  keyboard: { bindings: Binding[] };
   general: GeneralConfig;
   scrolling: ScrollingConfig;
   cursor: CursorConfig;
@@ -133,7 +164,10 @@ export interface ThemeEntryDto {
   path: string;
   source: ThemeSourceDto;
   fragment: ThemeDocumentConfig;
+  explicitFields?: string[];
 }
+
+export interface FileStatus { exists: boolean; writable: boolean; staged: boolean; }
 
 export interface ConfigStateDto {
   merged: EditorConfig;
@@ -141,4 +175,8 @@ export interface ConfigStateDto {
   basePath: string | null;
   activeThemePath: string | null;
   dirty: boolean;
+  readOnly: boolean;
+  backups: string[];
+  warnings: string[];
+  files: { root: FileStatus; base: FileStatus | null; theme: FileStatus | null };
 }

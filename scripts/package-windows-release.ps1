@@ -36,6 +36,7 @@ function Copy-PortablePayload {
   Copy-Item -LiteralPath (Join-Path $Root 'vendor\alacritty-theme\themes') -Destination (Join-Path $RawDir 'themes') -Recurse
   Copy-Item -LiteralPath (Join-Path $Root 'LICENSE-APACHE') -Destination (Join-Path $RawDir 'LICENSE-APACHE')
   Copy-Item -LiteralPath (Join-Path $Root 'LICENSE-MIT') -Destination (Join-Path $RawDir 'LICENSE-MIT')
+  Copy-Item -LiteralPath (Join-Path $Root 'docs\prototype\DRIVER-JS-LICENSE.txt') -Destination (Join-Path $RawDir 'DRIVER-JS-LICENSE.txt')
 }
 
 function Assert-ZipContains {
@@ -166,6 +167,7 @@ Compress-Archive -LiteralPath $RawDir -DestinationPath $PortablePath
 Assert-ZipContains $PortablePath 'alacritty-config-ui/alacritty-config-ui.exe' 'portable executable'
 Assert-ZipContains $PortablePath 'alacritty-config-ui/LICENSE-APACHE' 'portable LICENSE-APACHE'
 Assert-ZipContains $PortablePath 'alacritty-config-ui/LICENSE-MIT' 'portable LICENSE-MIT'
+Assert-ZipContains $PortablePath 'alacritty-config-ui/DRIVER-JS-LICENSE.txt' 'portable Driver.js license'
 Assert-ZipContainsPattern $PortablePath 'alacritty-config-ui/themes/*' 'portable bundled themes'
 Write-Sha256 $PortablePath
 
@@ -174,9 +176,11 @@ Copy-Item -LiteralPath $MsiSource.FullName -Destination $MsiPath
 Assert-InstallerListingContains $SetupPath 'themes[\\/]' 'bundled themes in NSIS installer'
 Assert-InstallerListingContains $SetupPath 'LICENSE-APACHE' 'LICENSE-APACHE in NSIS installer'
 Assert-InstallerListingContains $SetupPath 'LICENSE-MIT' 'LICENSE-MIT in NSIS installer'
+Assert-InstallerListingContains $SetupPath 'DRIVER-JS-LICENSE.txt' 'Driver.js license in NSIS installer'
 Assert-MsiContainsRegex $MsiPath '(^|/)themes/' 'bundled themes in MSI installer'
 Assert-MsiContainsRegex $MsiPath '(^|/)LICENSE-APACHE$' 'LICENSE-APACHE in MSI installer'
 Assert-MsiContainsRegex $MsiPath '(^|/)LICENSE-MIT$' 'LICENSE-MIT in MSI installer'
+Assert-MsiContainsRegex $MsiPath '(^|/)DRIVER-JS-LICENSE.txt$' 'Driver.js license in MSI installer'
 Write-Sha256 $SetupPath
 Write-Sha256 $MsiPath
 

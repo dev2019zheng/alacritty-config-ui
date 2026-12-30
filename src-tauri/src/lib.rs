@@ -25,7 +25,15 @@ pub fn run() {
             commands::config::set_base_import,
             commands::config::set_theme_import,
             commands::config::update_config,
+            commands::config::create_config,
+            commands::config::copy_to_user,
+            commands::config::restore_backup,
+            commands::config::list_theme_diagnostics,
             commands::fonts::list_system_fonts,
+            commands::fonts::list_system_font_faces,
+            commands::runtime::detect_runtime,
+            commands::runtime::list_runtime_sockets,
+            commands::runtime::get_runtime_config,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Tauri application");

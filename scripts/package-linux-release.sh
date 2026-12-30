@@ -43,6 +43,7 @@ copy_portable_payload() {
   cp -R "$ROOT/vendor/alacritty-theme/themes" "$RAW_DIR/themes"
   cp "$ROOT/LICENSE-APACHE" "$RAW_DIR/LICENSE-APACHE"
   cp "$ROOT/LICENSE-MIT" "$RAW_DIR/LICENSE-MIT"
+  cp "$ROOT/docs/prototype/DRIVER-JS-LICENSE.txt" "$RAW_DIR/DRIVER-JS-LICENSE.txt"
 }
 
 verify_appimage_contents() {
@@ -59,6 +60,7 @@ verify_appimage_contents() {
   require_path "$resource_root/themes" "bundled themes in AppImage"
   require_path "$resource_root/LICENSE-APACHE" "LICENSE-APACHE in AppImage"
   require_path "$resource_root/LICENSE-MIT" "LICENSE-MIT in AppImage"
+  require_path "$resource_root/DRIVER-JS-LICENSE.txt" "Driver.js license in AppImage"
   rm -rf "$temp_dir"
 }
 
@@ -72,6 +74,7 @@ verify_deb_contents() {
   require_path "$resource_root/themes" "bundled themes in deb"
   require_path "$resource_root/LICENSE-APACHE" "LICENSE-APACHE in deb"
   require_path "$resource_root/LICENSE-MIT" "LICENSE-MIT in deb"
+  require_path "$resource_root/DRIVER-JS-LICENSE.txt" "Driver.js license in deb"
   rm -rf "$temp_dir"
 }
 
@@ -101,6 +104,7 @@ assert_tar_contains "$TAR_PATH" "$(basename "$RAW_DIR")/alacritty-config-ui"
 assert_tar_contains "$TAR_PATH" "$(basename "$RAW_DIR")/themes"
 assert_tar_contains "$TAR_PATH" "$(basename "$RAW_DIR")/LICENSE-APACHE"
 assert_tar_contains "$TAR_PATH" "$(basename "$RAW_DIR")/LICENSE-MIT"
+assert_tar_contains "$TAR_PATH" "$(basename "$RAW_DIR")/DRIVER-JS-LICENSE.txt"
 sha256_file "$TAR_PATH"
 
 cp "$APPIMAGE_SOURCE" "$APPIMAGE_PATH"

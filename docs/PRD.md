@@ -102,7 +102,7 @@
 
 三组一致的设置行：Cursor（Block/Underline/Beam、Never/Off/On/Always、失焦空心、厚度 0–1、Vi 模式 Follow/Independent）、Selection（semantic_escape_chars、save_to_clipboard）、Scrolling（history 0–100000、multiplier 输入为合法整数；常用 1–20）。光标厚度、闪烁、形状和失焦效果在预览可切换场景；Vi 独立值必须正常回读，不能被主光标设置覆盖。官方 `cursor.vi_mode_style = "None"` 或未设置都表示跟随主光标，UI 只展示「跟随 / 独立」；不编辑时保留原来的缺失或显式 None，用户切回跟随时按当前层级实际语义写入/清除。滚动、选词和剪贴板通过真实 Alacritty 场景测试；不要用静态文字宣称已模拟其真实行为。无效数值不得被静默截断或提交。
 
-**高级终端与快捷键**：`cursor.blink_interval`（ms）和 `blink_timeout`（s，0 = 不超时）为独立合法整数，需结合 blinking 模式原生验证；`mouse.hide_when_typing` 独立开关。设置可编辑的 Keyboard / Mouse 表格（`keyboard.bindings`、`mouse.bindings`），包含触发键/鼠标事件、修饰键、模式（含排除模式）、动作或字符，支持搜索/添加、编辑、删除、调整顺序及恢复草稿。覆盖常用内建动作（复制、粘贴、缩放、滚动、搜索、切换 Vi 及可用 Vi/search 动作），用目标版本/平台的实际列表和校验；0.17 才可新增 WheelUp/WheelDown，旧版已有新值原样保留并标明不支持。对合法同键多动作保持原生执行顺序，提示潜在冲突但不强制吞掉重复行；原生 ReceiveChar 与 None 是不同动作。已有 command/复杂或未知绑定以只读保留项参与顺序与 diff，不创建/执行外部命令；不得在编辑器预览执行键鼠绑定或发送真实命令。
+**高级终端与快捷键**：`cursor.blink_interval`（ms）和 `blink_timeout`（s，0–255，0 = 不超时）为独立合法整数；间隔写入非负且 JavaScript 可精确表示的整数，原生实际间隔最短 10 ms，需结合 blinking 模式原生验证；`mouse.hide_when_typing` 独立开关。设置可编辑的 Keyboard / Mouse 表格（`keyboard.bindings`、`mouse.bindings`），包含触发键/鼠标事件、修饰键、模式（含排除模式）、动作或字符，支持搜索/添加、编辑、删除、调整顺序及恢复草稿。覆盖常用内建动作（复制、粘贴、缩放、滚动、搜索、切换 Vi 及可用 Vi/search 动作），用目标版本/平台的实际列表和校验；0.17 才可新增 WheelUp/WheelDown，旧版已有新值原样保留并标明不支持。按 Alacritty 0.17 的跨 import 数组拼接语义保留顺序；绑定行可在原归属文件内排序，跨文件顺序通过配置页导入顺序调整；为避免隐式移动用户条目，修改快捷键和导入顺序须分开保存，跨文件归属不明的操作安全拒绝并保留草稿。对合法同键多动作保持原生执行顺序，提示潜在冲突但不强制吞掉重复行；原生 ReceiveChar 与 None 是不同动作。已有 command/复杂或未知绑定以只读保留项参与顺序与 diff，不创建/执行外部命令；不得在编辑器预览执行键鼠绑定或发送真实命令。
 
 ### 5.6 Configuration
 

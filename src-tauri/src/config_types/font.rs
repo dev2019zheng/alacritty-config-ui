@@ -25,6 +25,8 @@ impl Default for FontFace {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FontConfig {
+    pub offset: Offset,
+    pub glyph_offset: Offset,
     pub normal: FontFace,
     pub bold: FontFace,
     pub italic: FontFace,
@@ -37,6 +39,8 @@ impl Default for FontConfig {
     fn default() -> Self {
         let family = default_family();
         Self {
+            offset: Offset::default(),
+            glyph_offset: Offset::default(),
             normal: FontFace::new(family.clone(), "Regular"),
             bold: FontFace::new(family.clone(), "Bold"),
             italic: FontFace::new(family.clone(), "Italic"),
@@ -52,7 +56,19 @@ fn default_family() -> String {
     "Menlo".to_owned()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn default_family() -> String {
+    "Consolas".to_owned()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn default_family() -> String {
     "monospace".to_owned()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Offset {
+    pub x: i8,
+    pub y: i8,
 }

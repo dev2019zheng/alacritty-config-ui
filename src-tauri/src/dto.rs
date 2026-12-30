@@ -14,6 +14,10 @@ pub struct ConfigStateDto {
     pub base_path: Option<String>,
     pub active_theme_path: Option<String>,
     pub dirty: bool,
+    pub read_only: bool,
+    pub backups: Vec<String>,
+    pub warnings: Vec<String>,
+    pub files: ConfigFilesDto,
 }
 
 impl ConfigStateDto {
@@ -30,6 +34,43 @@ impl ConfigStateDto {
                 .as_ref()
                 .map(|path| path.to_string_lossy().into_owned()),
             dirty: graph.dirty,
+            read_only: graph.read_only,
+            backups: graph.backups(),
+            warnings: graph.warnings.clone(),
+            files: ConfigFilesDto {
+                root: FileStatusDto::from_graph(graph, &graph.root_path),
+                base: graph
+                    .base_path
+                    .as_ref()
+                    .map(|path| FileStatusDto::from_graph(graph, path)),
+                theme: graph
+                    .active_theme_path
+                    .as_ref()
+                    .map(|path| FileStatusDto::from_graph(graph, path)),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ConfigFilesDto {
+    pub root: FileStatusDto,
+    pub base: Option<FileStatusDto>,
+    pub theme: Option<FileStatusDto>,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct FileStatusDto {
+    pub exists: bool,
+    pub writable: bool,
+    pub staged: bool,
+}
+impl FileStatusDto {
+    fn from_graph(graph: &ConfigGraph, path: &std::path::Path) -> Self {
+        let (exists, writable, staged) = graph.file_status(path);
+        Self {
+            exists,
+            writable,
+            staged,
         }
     }
 }
@@ -66,6 +107,8 @@ pub struct ThemeEntryDto {
     pub path: String,
     pub source: ThemeSourceDto,
     pub fragment: ThemeDocumentConfig,
+    #[serde(default)]
+    pub explicit_fields: Vec<String>,
 }
 
 impl From<&ThemeEntry> for ThemeEntryDto {
@@ -75,6 +118,7 @@ impl From<&ThemeEntry> for ThemeEntryDto {
             path: value.path.to_string_lossy().into_owned(),
             source: ThemeSourceDto::from(&value.source),
             fragment: value.fragment.clone(),
+            explicit_fields: value.explicit_fields.clone(),
         }
     }
 }
