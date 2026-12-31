@@ -375,14 +375,14 @@ fn socket_candidates() -> Vec<PathBuf> {
     {
         sockets.push(socket);
     }
-    let mut dirs = vec![env::temp_dir()];
+    let dirs = std::iter::once(env::temp_dir());
     #[cfg(not(target_os = "macos"))]
-    if let Some(runtime_dir) = env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-    {
-        dirs.push(runtime_dir.join("alacritty"));
-    }
+    let dirs = dirs.chain(
+        env::var_os("XDG_RUNTIME_DIR")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .map(|p| p.join("alacritty")),
+    );
     // Match upstream naming, limiting the search to the runtime directory and tmp.
     // No test connections and no deletion of stale sockets.
     for dir in dirs {

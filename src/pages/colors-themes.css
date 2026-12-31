@@ -7,6 +7,10 @@
   color: var(--muted);
   margin-top: 2px;
 }
+/* Ensure small app-chrome labels remain legible on the hover fill; leave terminal colors and Current unchanged. */
+.themes-page .tile:not(:disabled):hover .tilemeta small {
+  color: var(--secondary);
+}
 .themes-page .theme-empty {
   display: flex;
   flex-direction: column;

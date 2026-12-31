@@ -129,6 +129,24 @@ class WebDriver:
             'const node = document.querySelector("[data-guide=save]"); return !!node && !node.disabled;'
         )
 
+    def editor_state(self, current_theme=None):
+        # The status span is sometimes hidden at narrow widths; innerText is
+        # layout-dependent and may include whitespace from the leading icon.
+        # Read the exact label and button state in one DOM snapshot.
+        return self.read_dom(
+            "const status = document.querySelector('.toolbar .status');"
+            "const label = status?.querySelector('span');"
+            "const save = document.querySelector('[data-guide=save]');"
+            "const tile = [...document.querySelectorAll('button.tile')].find(t => t.title === arguments[0]);"
+            "return {label: label?.textContent.trim() ?? null,"
+            " labelTextContent: label?.textContent ?? null, labelInnerText: label?.innerText ?? null,"
+            " statusTextContent: status?.textContent ?? null, statusInnerText: status?.innerText ?? null,"
+            " saveDisabled: save ? save.disabled : null, dialogOpen: !!document.querySelector('dialog[open]'),"
+            " currentTheme: !!tile?.querySelector('.current'),"
+            " viewport: {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio}};",
+            current_theme,
+        )
+
     def text(self):
         return self.read_dom("return document.body.innerText;")
 
@@ -206,25 +224,70 @@ def prepare_fixture(directory: Path):
     return env, root, base, extra
 
 
+def wait_editor_state(wd: WebDriver, description, label, *, save_disabled,
+                      file_created=None, dialog_closed=False, current_theme=None, timeout=35):
+    state = None
+
+    def ready():
+        nonlocal state
+        state = wd.editor_state(str(current_theme) if current_theme is not None else None)
+        return (
+            state["label"] == label and state["saveDisabled"] is save_disabled
+            and (file_created is None or file_created.is_file())
+            and (not dialog_closed or not state["dialogOpen"])
+            and (current_theme is None or state["currentTheme"])
+        )
+
+    try:
+        wait_for(description, ready, timeout=timeout)
+    except TimeoutError as exc:
+        raise TimeoutError(
+            f"{exc}; expected label={label!r}, saveDisabled={save_disabled}, "
+            f"fileCreated={file_created is None or file_created.is_file()}, "
+            f"dialogClosed={dialog_closed}, currentTheme={current_theme}; "
+            f"last DOM state={json.dumps(state, ensure_ascii=False)}"
+        ) from exc
+
+
 def guide_smoke(wd: WebDriver, initial_hashes):
     check(not wd.read_dom("return !!document.querySelector('.driver-popover');"),
           "Optional tour must not start automatically")
-    # The toolbar Help entry is always available; starting it explicitly avoids
-    # tying the smoke to timing of the first-run invitation.
+    # Fresh fixture: prove the optional invitation and labeled manual entry are
+    # actually visible at the native test viewport, not merely in the DOM.
+    wait_for("visible first-run invitation and labeled toolbar Help", lambda: wd.read_dom(
+        "const visible = el => { if (!el) return false; const r = el.getBoundingClientRect();"
+        " const style = getComputedStyle(el); return r.width > 0 && r.height > 0"
+        " && style.display !== 'none' && style.visibility === 'visible' && Number(style.opacity) > 0"
+        " && r.bottom > 0 && r.right > 0 && r.left < innerWidth && r.top < innerHeight; };"
+        "const invites = [...document.querySelectorAll('.quickstart[aria-label=\"Optional quick start\"]')];"
+        "const invite = invites[0]; const start = invite?.querySelector('button.start');"
+        "const help = document.querySelector('[data-guide=help]');"
+        "const label = help?.querySelector('.guide-label');"
+        "return invites.length === 1 && visible(invite) && visible(start) && !start.disabled"
+        " && start.textContent.trim() === 'Quick start' && visible(help) && !help.disabled"
+        " && visible(label) && label.textContent.trim() === 'Guide'"
+        " && help.getAttribute('aria-label') === 'Quick start help';"
+    ))
+    check(not wd.read_dom("return !!document.querySelector('.driver-popover');"),
+          "Optional invitation must not auto-start the tour")
+    # Use Help as before so its discoverable entry independently works.
     wd.click('[data-guide="help"]')
     steps = ["Open your config", "Find a theme", "Preview and apply", "Make it yours", "Save when ready"]
     for index, title in enumerate(steps, 1):
         wait_for(f"native guide step {index}/5", lambda: wd.read_dom(
-            "return document.querySelector('.driver-popover-title')?.innerText===arguments[0] && "
-            "document.querySelector('.driver-popover-progress-text')?.innerText.trim()===arguments[1];",
+            "return document.querySelector('.driver-popover-title')?.textContent.trim()===arguments[0] && "
+            "document.querySelector('.driver-popover-progress-text')?.textContent.trim()===arguments[1];",
             title, f"{index} / 5"
         ))
         wd.click(".driver-popover-next-btn")
     wait_for("tour dismissal", lambda: wd.read_dom("return !document.querySelector('.driver-popover');"))
+    wait_for("first-run invitation dismissed after explicit tour", lambda: wd.read_dom(
+        "return document.querySelectorAll('.quickstart[aria-label=\"Optional quick start\"]').length === 0;"
+    ))
     check(not wd.save_enabled(), "Optional onboarding changed the editor's save state")
     check(hashes([Path(path) for path in initial_hashes]) == initial_hashes,
           "Optional onboarding wrote configuration or preset data")
-    print("PASS optional five-step native guide with unchanged draft/files", flush=True)
+    print("PASS visible first-run invitation and labeled Help, optional five-step native guide with unchanged draft/files", flush=True)
 
 
 def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
@@ -246,26 +309,20 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
 
     tile = f'button.tile[title="{source}"]'
     wd.click(tile)
-    wait_for("Save immediately enabled after theme selection", wd.save_enabled)
-    check(wd.read_dom("return document.querySelector('.toolbar .status')?.innerText;") == "Theme not saved",
-          "Selection does not report pending theme")
+    wait_editor_state(wd, "Save immediately enabled and pending theme after selection",
+                      "Theme not saved", save_disabled=False)
     check(hashes(tracked) == initial, "Theme preview unexpectedly changed disk")
 
     wd.click("[data-guide=save]")
     wait_for("explicit copy-and-save dialog", lambda: wd.read_dom(
-        "return document.querySelector('dialog[open] h2')?.innerText === 'Copy & save theme';"
+        "return document.querySelector('dialog[open] h2')?.textContent.trim() === 'Copy & save theme';"
     ))
     check(hashes(tracked) == initial, "Opening copy dialog unexpectedly changed disk")
     wd.fill('dialog[open] input[aria-label="Custom theme name"]', THEME_NAME)
     wd.click('dialog[open] button.primary')
     custom = root.parent / "themes" / "custom" / f"{THEME_NAME}.toml"
-    wait_for("native file creation and saved UI state", lambda:
-        custom.is_file() and wd.read_dom(
-            "return !document.querySelector('dialog[open]') && "
-            "document.querySelector('.toolbar .status')?.innerText === 'Saved' && "
-            "document.querySelector('[data-guide=save]')?.disabled;"
-        )
-    )
+    wait_editor_state(wd, "native file creation and saved UI state",
+                      "Saved", save_disabled=True, file_created=custom, dialog_closed=True)
 
     root_value = tomllib.loads(root.read_text(encoding="utf-8"))
     imports = root_value["general"]["import"]
@@ -287,11 +344,8 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
     saved_hashes = hashes([root, base, extra, custom, *bundled])
     wd.click('button[title="Reload configuration"]')
     # Re-fetch current DOM state after reload and require the copied theme marked Current.
-    wait_for("reloaded real custom theme and clean Save state", lambda: wd.read_dom(
-        "const path=arguments[0]; const tile=[...document.querySelectorAll('button.tile')].find(t=>t.title===path); "
-        "return !!tile?.querySelector('.current') && document.querySelector('[data-guide=save]')?.disabled;",
-        str(custom)
-    ))
+    wait_editor_state(wd, "reloaded real custom theme and clean Save state",
+                      "Saved", save_disabled=True, current_theme=custom)
     check(hashes([root, base, extra, custom, *bundled]) == saved_hashes,
           "Reload changed native files")
     print("PASS GUI theme preview/copy/save/reload + real import and preset file hashes", flush=True)
@@ -407,7 +461,7 @@ def run(args):
                 (artifacts / "result.json").write_text(json.dumps({
                     "result": "pass", "fixture": "synthetic", "preset": THEME_FILENAME,
                     "custom": custom.name, "alacritty": "0.17.0",
-                    "scope": ["optional five-step guide", "native theme preview/copy/save/reload", "real read-only global IPC"]
+                    "scope": ["visible first-run invitation and labeled Help", "optional five-step guide", "native theme preview/copy/save/reload", "real read-only global IPC"]
                 }, indent=2), encoding="utf-8")
             except BaseException:
                 (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")

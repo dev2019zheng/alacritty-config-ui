@@ -3,9 +3,11 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const themesCss = readFileSync(new URL("../src/pages/colors-themes.css", import.meta.url), "utf8");
+assert.match(themesCss, /\.themes-page \.tile:not\(:disabled\):hover \.tilemeta small\s*\{\s*color:\s*var\(--secondary\)/);
 const pairs = [
   ["text", "surface", 4.5], ["secondary", "surface", 4.5], ["muted", "surface", 4.5],
-  ["muted", "side", 4.5], ["muted", "app", 4.5], ["accent", "selected", 4.5],
+  ["secondary", "hover", 4.5], ["muted", "side", 4.5], ["muted", "app", 4.5], ["accent", "selected", 4.5],
   ["on", "accent", 4.5], ["stroke", "input", 3], ["ring", "surface", 3],
   ["danger", "surface", 4.5], ["success", "surface", 4.5], ["warn", "surface", 4.5],
 ];
@@ -27,4 +29,4 @@ for (const [mode, selector] of [["light", ":root{"], ["dark", "[data-theme=dark]
     assert(contrast >= min, `${mode} ${fg}/${bg}: ${contrast.toFixed(2)} < ${min}`);
   }
 }
-console.log("PASS: 24 core light/dark semantic token contrast checks");
+console.log(`PASS: ${pairs.length * 2} core light/dark semantic token contrast checks`);

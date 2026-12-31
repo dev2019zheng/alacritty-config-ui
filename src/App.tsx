@@ -6,6 +6,7 @@ import {ExternalLink,FolderOpen,RefreshCw,Save,FilePlus,X} from "lucide-react";
 import {useConfigStore} from "./store/config";
 import {isTauriRuntime} from "./lib/commands";
 import {Shell,useUiPreferences} from "./ui/Shell";
+import {getInitialPage,rememberPage} from "./ui/preferences";
 import {ThemesPage} from "./pages/ThemesPage";
 import {ColorsPage} from "./pages/ColorsPage";
 import {WindowPage} from "./pages/WindowPage";
@@ -23,7 +24,7 @@ type Modal = {kind:"copy";entry:ThemeEntryDto;save:boolean} | {kind:"guard";acti
 function Editor() {
   const store=useConfigStore();
   const {language,setLanguage,mode,setMode,t}=useUiPreferences();
-  const [page,setPage]=useState<PageId>("themes");
+  const [page,setPage]=useState<PageId>(getInitialPage);
   const [previewOpen,setPreviewOpen]=useState(()=>!window.matchMedia("(max-width:999px)").matches);
   const [selected,setSelected]=useState<ThemeEntryDto|null>(null);
   const [invalidFields,setInvalidFields]=useState<Set<string>>(new Set());
@@ -58,10 +59,11 @@ function Editor() {
     if(previous.has(key)===invalid)return previous;
     const next=new Set(previous);if(invalid)next.add(key);else next.delete(key);return next;
   });
-  const navigate=(next:PageId)=>{
+  const navigate=(next:PageId,source:"user"|"guide"="user")=>{
     if(next!==page&&invalidFields.size){store.setError(t("Fix invalid values before leaving this page.","请先修正当前页面的无效值。"));return;}
     if(page==="themes"&&next!=="themes")setSelected(null);
     setPage(next);
+    rememberPage(next,source);
   };
   const apply=async(entry:ThemeEntryDto,andSave:boolean)=>{
     if(busy||!current||current.readOnly||invalidFields.size)return;
@@ -126,7 +128,7 @@ function Editor() {
   </>;
   const previewPane=<>
     <div className="previewhead"><h2>{t("Preview","实时预览")}</h2><div>
-      <button title={t("Detach preview","独立预览")} aria-label={t("Detach preview","独立预览")} disabled={!preview} onClick={()=>void openPreviewWindow().then(()=>snapshotRef.current&&publishPreview(snapshotRef.current)).catch(e=>store.setError(String(e)))}><ExternalLink size={16}/></button>
+      <button title={t("Detach preview","独立预览")} aria-label={t("Detach preview","独立预览")} disabled={!preview} onClick={()=>void openPreviewWindow(language).then(()=>snapshotRef.current&&publishPreview(snapshotRef.current)).catch(e=>store.setError(String(e)))}><ExternalLink size={16}/></button>
       <button title={t("Hide preview","收起预览")} aria-label={t("Hide preview","收起预览")} onClick={()=>setPreviewOpen(false)}><X size={16}/></button>
     </div></div>
     {preview?<TerminalPreview config={preview} themeName={themeName} t={t}/>:<p className="muted">{t("Open a configuration to preview it.","打开配置后可实时预览。")}</p>}

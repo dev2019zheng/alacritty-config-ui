@@ -20,7 +20,7 @@ export interface ShellProps {
   children: ReactNode;
   preview: ReactNode;
   page: PageId;
-  onNavigate: (page: PageId) => void;
+  onNavigate: (page: PageId, source?: "user" | "guide") => void;
   toolbar: ReactNode;
   language: Language;
   onLanguage: (language: Language) => void;
@@ -58,7 +58,7 @@ export function Shell({
   const mainRef = useRef<HTMLElement>(null);
   const lastNarrow = useRef(narrow);
   const layoutKey = [narrow, wide, previewOpen, mode].join(":");
-  const guide = useGuide({ configReady, hasSaved, page, onNavigate, t, configurationKey, layoutKey });
+  const guide = useGuide({ configReady, hasSaved, page, onNavigate: next => onNavigate(next, "guide"), t, configurationKey, layoutKey });
   const previousPage = useRef(page);
 
   useLayoutEffect(() => {
