@@ -65,6 +65,7 @@ copy_raw_payload() {
   cp -R "$resources_dir/themes" "$RAW_DIR/themes"
   cp "$resources_dir/LICENSE-APACHE" "$RAW_DIR/LICENSE-APACHE"
   cp "$resources_dir/LICENSE-MIT" "$RAW_DIR/LICENSE-MIT"
+  cp "$resources_dir/DRIVER-JS-LICENSE.txt" "$RAW_DIR/DRIVER-JS-LICENSE.txt"
 }
 
 mkdir -p "$ROOT/assets"
@@ -98,7 +99,7 @@ if [[ ! -d "$APP_BUNDLE/Contents/Resources/themes" ]]; then
   exit 1
 fi
 
-if [[ ! -f "$APP_BUNDLE/Contents/Resources/LICENSE-APACHE" || ! -f "$APP_BUNDLE/Contents/Resources/LICENSE-MIT" ]]; then
+if [[ ! -f "$APP_BUNDLE/Contents/Resources/LICENSE-APACHE" || ! -f "$APP_BUNDLE/Contents/Resources/LICENSE-MIT" || ! -f "$APP_BUNDLE/Contents/Resources/DRIVER-JS-LICENSE.txt" ]]; then
   echo "missing bundled license files in $APP_BUNDLE/Contents/Resources" >&2
   exit 1
 fi

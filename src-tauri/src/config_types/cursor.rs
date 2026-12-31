@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize, Serializer};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CursorConfig {
+    pub blink_interval: u64,
+    pub blink_timeout: u32,
     pub style: CursorStyleConfig,
     pub vi_mode_style: ViModeStyle,
     pub unfocused_hollow: bool,
@@ -14,6 +16,8 @@ pub struct CursorConfig {
 impl Default for CursorConfig {
     fn default() -> Self {
         Self {
+            blink_interval: 750,
+            blink_timeout: 5,
             style: CursorStyleConfig::default(),
             vi_mode_style: ViModeStyle::None,
             unfocused_hollow: true,

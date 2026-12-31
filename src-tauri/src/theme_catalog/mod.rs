@@ -43,34 +43,45 @@ pub struct ThemeEntry {
     pub path: PathBuf,
     pub source: ThemeSource,
     pub fragment: ThemeDocumentConfig,
+    pub explicit_fields: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct ThemeCatalog {
     pub entries: Vec<ThemeEntry>,
+    pub warnings: Vec<String>,
 }
 
 impl ThemeCatalog {
     pub fn load(config_root: &Path, resource_dir: Option<&Path>) -> Result<Self> {
         let mut entries = Vec::new();
+        let mut warnings = Vec::new();
         if let Some(bundled_dir) = bundled_theme_dir(resource_dir) {
-            collect_theme_entries(&bundled_dir, ThemeSource::BundledPreset, &mut entries)?;
+            collect_theme_entries(
+                &bundled_dir,
+                ThemeSource::BundledPreset,
+                &mut entries,
+                &mut warnings,
+            );
         }
         collect_theme_entries(
             &config_root.join("themes/themes"),
             ThemeSource::LocalPreset,
             &mut entries,
-        )?;
+            &mut warnings,
+        );
         collect_theme_entries(
             &config_root.join("themes/custom"),
             ThemeSource::CustomTheme,
             &mut entries,
-        )?;
+            &mut warnings,
+        );
         collect_theme_entries(
             &config_root.join("themes"),
             ThemeSource::LocalTheme,
             &mut entries,
-        )?;
+            &mut warnings,
+        );
 
         entries.sort_by(|left, right| {
             left.source
@@ -79,12 +90,17 @@ impl ThemeCatalog {
                 .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
         });
 
-        Ok(Self { entries })
+        Ok(Self { entries, warnings })
     }
 
     pub fn suggested_custom_path(&self, config_root: &Path, theme_name: &str) -> PathBuf {
         let custom_dir = config_root.join("themes/custom");
         let slug = slugify(theme_name);
+        let slug = if slug.is_empty() {
+            "custom-theme".to_owned()
+        } else {
+            slug
+        };
         let mut candidate = custom_dir.join(format!("{slug}.toml"));
         let mut index = 2;
         while candidate.exists() || self.entries.iter().any(|entry| entry.path == candidate) {
@@ -157,38 +173,83 @@ fn collect_theme_entries(
     dir: &Path,
     source: ThemeSource,
     entries: &mut Vec<ThemeEntry>,
-) -> Result<()> {
-    if !dir.exists() || !dir.is_dir() {
-        return Ok(());
+    warnings: &mut Vec<String>,
+) {
+    if !dir.is_dir() {
+        return;
     }
-
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
+    let files = match fs::read_dir(dir) {
+        Ok(files) => files,
+        Err(error) => {
+            warnings.push(format!("{}: {error}", dir.display()));
+            return;
+        }
+    };
+    for entry in files {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                warnings.push(format!("{}: {error}", dir.display()));
+                continue;
+            }
+        };
         let path = entry.path();
-        if path.is_dir() {
+        if !path.is_file() || path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
             continue;
         }
-        if path.extension().and_then(|ext| ext.to_str()) != Some("toml") {
-            continue;
-        }
-        let raw = fs::read_to_string(&path)?;
-        let fragment = match toml::from_str::<ThemeDocumentConfig>(&raw) {
-            Ok(fragment) => fragment,
-            Err(_) => continue,
+        let path = match fs::canonicalize(&path) {
+            Ok(path) => path,
+            Err(error) => {
+                warnings.push(format!("{}: {error}", path.display()));
+                continue;
+            }
+        };
+        let raw = match fs::read_to_string(&path) {
+            Ok(raw) => raw,
+            Err(error) => {
+                warnings.push(format!("{}: {error}", path.display()));
+                continue;
+            }
+        };
+        let fragment = match crate::config_graph::parse_theme(&raw, &path) {
+            Ok(fragment)
+                if fragment.colors.is_some()
+                    || fragment.font.is_some()
+                    || fragment.window.is_some() =>
+            {
+                fragment
+            }
+            Ok(_) => {
+                warnings.push(format!(
+                    "{}: no supported appearance fields",
+                    path.display()
+                ));
+                continue;
+            }
+            Err(error) => {
+                warnings.push(format!("{}: {error}", path.display()));
+                continue;
+            }
+        };
+        let explicit_fields = match crate::config_graph::explicit_fields(&raw) {
+            Ok(fields) => fields,
+            Err(error) => {
+                warnings.push(format!("{}: {error}", path.display()));
+                continue;
+            }
         };
         entries.push(ThemeEntry {
             name: path
                 .file_stem()
                 .and_then(|stem| stem.to_str())
                 .unwrap_or("theme")
-                .replace('-', " "),
+                .replace(['-', '_'], " "),
             path,
             source: source.clone(),
             fragment,
+            explicit_fields,
         });
     }
-
-    Ok(())
 }
 
 fn slugify(value: &str) -> String {

@@ -1,0 +1,52 @@
+/* Settings pages use the global shell's semantic tokens. Rules here are local layout exceptions. */
+.settings-label { min-width: 0; }
+.settings-control { min-width: 0; }
+.settings-control > select, .settings-control > input:not([type=range]), .settings-control > textarea {
+  max-width:100%; min-width:0; width:min(100%, 17rem);
+}
+.settings-control textarea { resize:vertical; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+.settings-number { display:flex; flex-direction:column; align-items:stretch; gap:4px; min-width:0; max-width:100%; }
+.settings-number-entry { display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%; }
+.settings-number-entry input[type=range] { flex:1; min-width:44px; max-width:10rem; }
+.settings-number-entry .settings-numeric-input { width:5.2rem; min-width:0; text-align:right; font-variant-numeric:tabular-nums; }
+.settings-unit { min-width:1rem; }
+.settings-field-error { color:var(--danger); font-size:12px; line-height:1.4; margin:4px 0; }
+.settings-field-error button { color:inherit; padding:0; text-decoration:underline; background:none; border:0; min-height:1.5rem; }
+.settings-decoration-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; width:min(100%, 21rem); }
+.settings-decoration { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:5px; padding:8px 4px; font-size:11px; min-width:0; border:1px solid var(--line); border-radius:6px; overflow-wrap:anywhere; }
+.settings-decoration.is-selected { border-color:var(--accent); color:var(--accent); background:var(--selected); }
+.settings-font-table { display:grid; grid-template-columns:minmax(70px, .6fr) minmax(100px, 1.2fr) minmax(80px,1fr); align-items:start; gap:8px; }
+.settings-font-table .settings-font-row { display:contents; }
+.settings-font-row > div { min-width:0; }
+.settings-font-row > strong { font-size:13px; line-height:34px; overflow-wrap:anywhere; }
+.settings-font-row select { width:100%; min-width:0; }
+.settings-font-row small { display:block; margin-top:3px; }
+.settings-binding-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.settings-binding-toolbar .tabs { flex:0 0 auto; margin:0; }
+.settings-binding-search { flex:1 1 130px; display:flex; align-items:center; gap:5px; min-width:0; color:var(--muted); }
+.settings-binding-search input { width:100%; min-width:80px; }
+.settings-binding-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:8px; align-items:start; }
+.settings-binding-row code { white-space:pre-wrap; overflow-wrap:anywhere; }
+.settings-binding-row small { display:block; margin:3px 0; }
+.settings-binding-row pre { white-space:pre-wrap; overflow-wrap:anywhere; max-width:100%; font-size:11px; margin:4px 0; }
+.settings-binding-row .bindingactions { display:flex; gap:2px; flex-wrap:wrap; }
+.settings-binding-row .bindingactions button { min-width:30px; min-height:32px; padding:5px; }
+.settings-binding-dialog { max-width:min(560px,calc(100vw - 30px)); max-height:calc(100vh - 30px); overflow:auto; color:var(--text); background:var(--raised); }
+.settings-binding-dialog::backdrop { background:rgba(0,0,0,.35); }
+.settings-binding-dialog .bindingform { display:flex; flex-direction:column; gap:12px; }
+.settings-binding-dialog h2 { margin:0; }
+.settings-binding-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.settings-binding-form-grid label { display:flex; flex-direction:column; min-width:0; gap:4px; font-size:13px; }
+.settings-binding-form-grid input,.settings-binding-form-grid select,.settings-binding-form-grid textarea { width:100%; min-width:0; }
+.settings-binding-dialog-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+@media (max-width:1150px) {
+  .settings-decoration-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .settings-binding-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .settings-binding-row .bindingactions { grid-column:1/-1; justify-content:flex-end; }
+}
+@media (max-width:650px) {
+  .settings-font-table { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .settings-font-table .settings-font-heading { display:none; }
+  .settings-font-row > strong { grid-column:1/-1; }
+  .settings-binding-form-grid { grid-template-columns:1fr; }
+}

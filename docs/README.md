@@ -10,6 +10,7 @@
 | [ACCEPTANCE.md](ACCEPTANCE.md) | 全功能验收 ID、失败分支、正式发布门槛 | 新功能、行为变化、测试矩阵变化时 |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | 阶段、任务 ID、依赖、并行/集成策略 | 任务拆解或责任/依赖变更时 |
 | [交互原型](prototype/README.md) | 六页明暗模式可点击 v1.2 设计稿（新增可选引导），非正式实现 | 视觉和交互评审变更时 |
+| [VERIFICATION.md](VERIFICATION.md) | 85 项完整验收状态与本轮实际证据 | 每轮集成、测试或异常复测 |
 | [HANDOFF.md](HANDOFF.md) | 实际进度、验证证据、限制、下一步 | 每阶段/PR、暂停或更换执行者时 |
 
 ## 文档规则

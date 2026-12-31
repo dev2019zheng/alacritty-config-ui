@@ -1,9 +1,9 @@
-use std::{fs, path::PathBuf, sync::MutexGuard};
+use std::{fs, sync::MutexGuard};
 
 use tauri::State;
 
 use crate::{
-    config_graph::{ConfigGraph, ThemeDocumentConfig},
+    config_graph::ConfigGraph,
     config_types::EditorConfig,
     dto::{ConfigStateDto, ThemeEntryDto},
     state::AppState,
@@ -19,129 +19,168 @@ fn graph_guard<'a>(
         .map_err(|_| "failed to lock application state".to_owned())
 }
 
-fn current_graph_mut<'a>(
-    state: &'a State<'_, AppState>,
-) -> Result<MutexGuard<'a, Option<ConfigGraph>>, String> {
-    graph_guard(state)
+fn with_graph(
+    state: &State<'_, AppState>,
+    action: impl FnOnce(&mut ConfigGraph) -> anyhow::Result<()>,
+) -> Result<ConfigStateDto, String> {
+    let mut guard = graph_guard(state)?;
+    let graph = guard
+        .as_mut()
+        .ok_or("configuration has not been loaded yet")?;
+    action(graph).map_err(|err| format!("{err:#}"))?;
+    Ok(ConfigStateDto::from_graph(graph))
 }
 
-fn require_graph_mut<'a>(
-    state: &'a State<'_, AppState>,
-) -> Result<MutexGuard<'a, Option<ConfigGraph>>, String> {
-    let guard = current_graph_mut(state)?;
-    if guard.is_none() {
-        return Err("configuration has not been loaded yet".to_owned());
-    }
-    Ok(guard)
+fn protect_catalog(graph: &mut ConfigGraph, state: &State<'_, AppState>) -> anyhow::Result<()> {
+    let catalog = ThemeCatalog::load(
+        &graph.config_dir(),
+        state.runtime_paths.resource_dir.as_deref(),
+    )?;
+    graph.protect_presets(
+        catalog
+            .entries
+            .into_iter()
+            .filter(|entry| entry.source.is_preset())
+            .map(|entry| entry.path),
+    );
+    Ok(())
 }
 
 #[tauri::command]
 pub fn load_default_config(state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
-    let graph = ConfigGraph::load_default().map_err(|err| err.to_string())?;
+    let mut graph = ConfigGraph::load_default().map_err(|err| format!("{err:#}"))?;
+    protect_catalog(&mut graph, &state).map_err(|err| format!("{err:#}"))?;
     let dto = ConfigStateDto::from_graph(&graph);
     *graph_guard(&state)? = Some(graph);
     Ok(dto)
 }
-
 #[tauri::command]
 pub fn load_config(path: String, state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
-    let graph = ConfigGraph::load(path).map_err(|err| err.to_string())?;
+    let mut graph = ConfigGraph::load(path).map_err(|err| format!("{err:#}"))?;
+    protect_catalog(&mut graph, &state).map_err(|err| format!("{err:#}"))?;
     let dto = ConfigStateDto::from_graph(&graph);
     *graph_guard(&state)? = Some(graph);
     Ok(dto)
 }
-
 #[tauri::command]
-pub fn reload_config(state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-    graph.reload().map_err(|err| err.to_string())?;
-    Ok(ConfigStateDto::from_graph(graph))
+pub fn create_config(path: String, state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
+    let graph = ConfigGraph::create(path).map_err(|err| format!("{err:#}"))?;
+    let dto = ConfigStateDto::from_graph(&graph);
+    *graph_guard(&state)? = Some(graph);
+    Ok(dto)
 }
-
 #[tauri::command]
-pub fn save_config(state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-    graph.save().map_err(|err| err.to_string())?;
-    Ok(ConfigStateDto::from_graph(graph))
+pub fn copy_to_user(path: String, state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
+    with_graph(&state, |graph| graph.copy_to_user(path))
 }
-
 #[tauri::command]
-pub fn update_config(
-    mut merged: EditorConfig,
+pub fn restore_backup(
+    backup_path: String,
     state: State<'_, AppState>,
 ) -> Result<ConfigStateDto, String> {
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-    merged.general.import = graph.current_imports();
-    graph.merged = merged;
-    graph.dirty = true;
-    Ok(ConfigStateDto::from_graph(graph))
+    with_graph(&state, |graph| graph.restore_backup(backup_path))
 }
-
+#[tauri::command]
+pub fn reload_config(state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
+    with_graph(&state, |graph| {
+        graph.reload()?;
+        protect_catalog(graph, &state)
+    })
+}
+#[tauri::command]
+pub fn save_config(state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
+    with_graph(&state, |graph| {
+        let catalog = ThemeCatalog::load(
+            &graph.config_dir(),
+            state.runtime_paths.resource_dir.as_deref(),
+        )?;
+        graph.protect_presets(
+            catalog
+                .entries
+                .into_iter()
+                .filter(|entry| entry.source.is_preset())
+                .map(|entry| entry.path),
+        );
+        graph.save()
+    })
+}
+#[tauri::command]
+pub fn update_config(
+    merged: EditorConfig,
+    state: State<'_, AppState>,
+) -> Result<ConfigStateDto, String> {
+    with_graph(&state, |graph| graph.update(merged))
+}
 #[tauri::command]
 pub fn set_base_import(path: String, state: State<'_, AppState>) -> Result<ConfigStateDto, String> {
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-    graph.base_path = Some(PathBuf::from(path));
-    graph.merged.general.import = graph.current_imports();
-    graph.dirty = true;
-    Ok(ConfigStateDto::from_graph(graph))
+    with_graph(&state, |graph| graph.set_base(path))
 }
-
 #[tauri::command]
 pub fn set_theme_import(
     path: String,
     state: State<'_, AppState>,
 ) -> Result<ConfigStateDto, String> {
-    let raw = fs::read_to_string(&path).map_err(|err| err.to_string())?;
-    let fragment = toml::from_str::<ThemeDocumentConfig>(&raw).map_err(|err| err.to_string())?;
-
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-    graph.activate_theme_fragment(PathBuf::from(path), fragment);
-    Ok(ConfigStateDto::from_graph(graph))
-}
-
-#[tauri::command]
-pub fn apply_theme_entry(
-    entry: ThemeEntryDto,
-    state: State<'_, AppState>,
-) -> Result<ConfigStateDto, String> {
-    let ThemeEntryDto {
-        name,
-        path,
-        source,
-        fragment: entry_fragment,
-    } = entry;
-
-    let mut guard = require_graph_mut(&state)?;
-    let graph = guard.as_mut().expect("checked by require_graph_mut");
-
-    let mut fragment = graph.current_theme_fragment();
-    if let Some(window) = entry_fragment.window {
-        fragment.window = Some(window);
-    }
-    if let Some(font) = entry_fragment.font {
-        fragment.font = Some(font);
-    }
-    if let Some(colors) = entry_fragment.colors {
-        fragment.colors = Some(colors);
-    }
-
-    let target_path = if source.is_preset() {
+    with_graph(&state, |graph| {
         let catalog = ThemeCatalog::load(
             &graph.config_dir(),
             state.runtime_paths.resource_dir.as_deref(),
-        )
-        .map_err(|err| err.to_string())?;
-        catalog.suggested_custom_path(&graph.config_dir(), &name)
-    } else {
-        PathBuf::from(path)
-    };
+        )?;
+        let normalized = fs::canonicalize(&path).ok();
+        if let Some(preset) = catalog
+            .entries
+            .iter()
+            .find(|entry| entry.source.is_preset() && normalized.as_ref() == Some(&entry.path))
+        {
+            let raw = fs::read_to_string(&preset.path)?;
+            let target = catalog.suggested_custom_path(&graph.config_dir(), &preset.name);
+            return graph.stage_theme(target, &raw, true);
+        }
+        graph.set_theme(path)
+    })
+}
+#[tauri::command]
+pub fn apply_theme_entry(
+    entry: ThemeEntryDto,
+    custom_name: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<ConfigStateDto, String> {
+    with_graph(&state, |graph| {
+        // Resolve against the current native catalog; never trust a frontend
+        // path/fragment/source to authorize overwriting arbitrary files.
+        let catalog = ThemeCatalog::load(
+            &graph.config_dir(),
+            state.runtime_paths.resource_dir.as_deref(),
+        )?;
+        let source = catalog
+            .entries
+            .iter()
+            .find(|candidate| {
+                candidate.path == std::path::Path::new(&entry.path)
+                    && crate::dto::ThemeSourceDto::from(&candidate.source) == entry.source
+            })
+            .ok_or_else(|| anyhow::anyhow!("theme no longer exists in the current catalog"))?;
+        let raw = fs::read_to_string(&source.path)?;
+        let target = if source.source.is_preset() {
+            let name = custom_name.as_deref().unwrap_or(&source.name).trim();
+            anyhow::ensure!(!name.is_empty(), "enter a custom theme name");
+            catalog.suggested_custom_path(&graph.config_dir(), name)
+        } else {
+            source.path.clone()
+        };
+        graph.stage_theme(target, &raw, source.source.is_preset())
+    })
+}
 
-    graph.activate_theme_fragment(target_path, fragment);
-    graph.save().map_err(|err| err.to_string())?;
-    Ok(ConfigStateDto::from_graph(graph))
+#[tauri::command]
+pub fn list_theme_diagnostics(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let guard = graph_guard(&state)?;
+    let graph = guard
+        .as_ref()
+        .ok_or("configuration has not been loaded yet")?;
+    let catalog = ThemeCatalog::load(
+        &graph.config_dir(),
+        state.runtime_paths.resource_dir.as_deref(),
+    )
+    .map_err(|err| format!("{err:#}"))?;
+    Ok(catalog.warnings)
 }

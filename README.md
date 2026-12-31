@@ -4,25 +4,26 @@ A standalone desktop configuration editor for Alacritty. It visualizes supported
 
 ## Current version
 
-The v0.2.2 application uses **Tauri 2 + Rust** for desktop integration and TOML handling, and **React + TypeScript + Vite** for the UI. The frontend currently provides Themes, Appearance, Text, and Terminal panels, an embedded preview, and two application appearance modes. It reads an existing TOML config, finds available themes and system font families, and saves the supported settings through its native backend. Certain modeled fields are currently display-only; the next UI redesign is described separately.
-
-The next-generation UI requirements are in the [approved PRD v1.2](docs/PRD.md). The final prototype has been approved for implementation (2026-12-30); planned features, optional onboarding and the 0.17.0 compatibility target are not claims about the current v0.2.2 release.
+The latest published baseline is v0.2.2. The redesign development branch implements the approved [PRD v1.2](docs/PRD.md) in **Tauri 2 + Rust / React + TypeScript + Vite**. It has six pages (Themes, Colors, Window, Font, Terminal, Configuration), light and dark application appearance, English and Simplified Chinese, optional five-step Driver.js onboarding and a shared live terminal appearance preview. This is development code, not a new published release; see [handoff and current verification](docs/HANDOFF.md) for the actual status.
 
 - [Download releases](https://github.com/dev2019zheng/alacritty-config-ui/releases)
 - [Project documentation and development handoff](docs/README.md)
 
 ## Supported configuration
 
-The native configuration model covers:
-- `general.import`, `general.live_config_reload`
-- `scrolling`, `cursor`, `selection`
-- `font`, `window`, `colors`
+The redesigned configuration model and editor include:
 
-The editor currently organizes the root, base and theme documents separately. Bundled and local preset themes can be copied to a custom theme. Install Alacritty and create or open a TOML configuration when testing real terminal behavior. The embedded terminal preview is a visual approximation, not an Alacritty process.
+- `general.import`, `general.live_config_reload`, paths and backups; layered and single-file configurations.
+- `scrolling`, `cursor` (shape, blinking, Vi mode, blink interval/timeout), `selection`, keyboard/mouse bindings and mouse hide-on-typing.
+- Four actual font faces, size, box-drawing and offsets; window padding, opacity, decoration, blur, title, startup dimensions/mode/level and resize increments.
+- Primary, normal/bright/dim ANSI, cursor/selection/Vi/search colors and transparent background options.
+- Native theme catalog, version/platform capability detection, font-kit family/style discovery and read-only IPC comparison on supported Unix versions.
+
+Theme selection previews without disk writes. Apply stages a change; explicit Save writes, and Save from a selected theme applies and saves in one action (preset copies require confirmation). Unedited TOML fields and imports should be preserved; backups and conflict checks run before actual saves. The embedded and detached preview simulate appearance, not a running Alacritty process. Compatibility targets 0.17.0, 0.16.1 and 0.15.1; actual native and platform verification remains in progress.
 
 ## Repository layout
 
-- `src/App.tsx`, `src/styles.css` — React UI and styling.
+- `src/App.tsx`, `src/pages/`, `src/ui/`, `src/styles.css` — six React pages, shared components, theme tokens and onboarding.
 - `src/store/config.ts`, `src/lib/commands.ts`, `src/types/config.ts` — frontend state, command adapter, configuration data types.
 - `src-tauri/src/commands/`, `config_graph/`, `config_types/`, `theme_catalog/` — native commands, layered TOML, supported fields and theme discovery.
 - `src-egui-legacy/` — historical egui implementation, reference only; not the current app.
@@ -54,6 +55,7 @@ Run the current CI checks from the repository root:
 ```bash
 npm ci
 npm run typecheck
+npm test
 npm run build
 python3 scripts/release_metadata.py
 cargo fmt --all -- --check
@@ -61,7 +63,20 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets --all-features
 ```
 
-For behavior changes also test through the Tauri app and a temporary Alacritty configuration. See [acceptance matrix](docs/ACCEPTANCE.md); the draft matrix describes the target for the redesign, not the current release status.
+If desktop development dependencies are unavailable, the independent core harness executes the same Rust configuration modules and real temporary-file fixtures without compiling Tauri:
+
+```bash
+cargo test --locked --manifest-path tests/native-core/Cargo.toml
+cargo clippy --locked --manifest-path tests/native-core/Cargo.toml --all-targets -- -D warnings
+```
+
+With an actual Alacritty binary, the optional parser smoke test creates a temporary native-editor TOML and invokes the real CLI without writing to user files:
+
+```bash
+cargo run --locked --manifest-path tests/native-core/Cargo.toml --example check_alacritty_parser -- /path/to/alacritty
+```
+
+This is not a substitute for the full application test. For behavior changes also test through the Tauri app and a temporary Alacritty configuration. [Linux native smoke test](tests/native-smoke/README.md) uses the dedicated PR CI workflow to exercise the actual Tauri production binary, theme save/reload and a real isolated 0.17 IPC process; it is separate from publishing. See [acceptance matrix](docs/ACCEPTANCE.md); the matrix describes the approved target; check actual completed tests and blockers in the handoff. The browser-only development build is explicitly labeled and provides no real filesystem or native IPC writes. A production build outside Tauri does not fall back to simulated save.
 
 ## Packaging and release
 
@@ -83,7 +98,7 @@ bash scripts/package-macos-release.sh
 bash scripts/package-linux-release.sh
 ```
 
-On Windows use `pwsh -File scripts/package-windows-release.ps1` after generating the app icon with Python. Artifacts are written to `dist/upload/`. Every portable package includes the executable, bundled theme files and both license files; installed applications resolve themes through their runtime resources.
+On Windows use `pwsh -File scripts/package-windows-release.ps1` after generating the app icon with Python. Artifacts are written to `dist/upload/`. Every portable package includes the executable, bundled theme files, both repository license files and the bundled Driver.js MIT license; installed applications resolve themes through their runtime resources.
 
 The macOS workflow accepts configured Apple certificate/signing and notary secrets. A build without Apple credentials is explicitly unsigned; a signed-only build is not notarized. Only claim signing/notarization when verified. See `.github/workflows/release-version.yml` and `scripts/package-macos-release.sh` for the names and supported options (never commit secret values).
 

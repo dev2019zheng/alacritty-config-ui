@@ -25,7 +25,8 @@ impl FromStr for Rgb {
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         let hex = value.trim().trim_start_matches('#');
-        if hex.len() != 6 {
+        let hex = hex.strip_prefix("0x").unwrap_or(hex);
+        if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(format!("expected 6 hex digits, got {value}"));
         }
 
