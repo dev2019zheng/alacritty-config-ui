@@ -1,6 +1,6 @@
 # 实施计划与任务拆解
 
-状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端 head dc19b47，待维护者合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 首轮真实 CI 失败进入 R2，09:43 UTC 产品负责人批准可选 root mtime 兼容通知（默认严格），38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
+状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端 head dc19b47，待维护者合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 首轮失败后 R2 常规 CI 三平台全绿、真实 Linux 兼容热重载十轮通过；后续真实 Profiles 字体编辑失败，进入 R3。09:43 UTC 已批准可选 root mtime 兼容通知（默认严格），38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
 
 ## 当前 v1.3 阶段与任务
 
@@ -24,7 +24,7 @@
 - 集成验收前避免直接 master 更新；master push 会发布 rolling prerelease。验证完整后由维护者确认是否批准稳定发布。
 
 ### 下次第一步
-本地 f18492a 轮次的 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归已通过；远端 head 90f69e4 首轮实际 macOS Doctor 路径别名失败和 Linux 首次实际已有窗口重载超时。R2 修复 Doctor 与已批准通知/状态等后重新执行最新完整测试；真实 Linux 需分别覆盖严格默认一次完整进程重启及兼容同一旧窗口不重启各 10 次 OS 切换、Root 数据/身份/权限/mtime 检查。具体证据见 VERIFICATION。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
+本地 f18492a 轮次的 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归已通过；远端 head 90f69e4 首轮实际 macOS Doctor 路径别名失败和 Linux 首次实际已有窗口重载超时。R2 head 9defc97 常规 CI 三平台全绿、兼容模式实际同 PID/准确窗口 10 次真实切换通过（Root bytes/身份/权限不变；仅 mtime），随后实际 Profiles 第二次数值输入未使 Save 激活，整体 smoke 失败。R3 修复异步 editor activity gate 与 Numeric 输入缓冲/stale props，必须重复原实际输入并完成后续场景，不允许放松断言。严格默认的一次完整进程重启后 10 轮真实转换及其他目标平台仍待执行。具体证据见 VERIFICATION。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
 
 
 ## v1.2 历史阶段与任务（保留追溯）
@@ -59,3 +59,5 @@
 v1.2 已合并上游，历史首轮及 CI 修复证据见 [HANDOFF](HANDOFF.md) 和 [VERIFICATION](VERIFICATION.md)。v1.3 独立文档 PR #3 先行，功能 PR 在已冻结文档之后推进；维护者负责合并与发布。开发阶段不使用预估完成时间承诺，按上述实测关卡推进。
 
 R2 本地源码 `38a7432` 已完成 77 项原生单测、49 项核心、8 组前端与严格检查；下一步执行 PR #4 当前 head 真实 Linux 既有终端 opt-in 10 轮及常规三平台 CI；严格默认模式重启后实机十轮及其余平台仍待验。
+
+R3 本地集成源码 `3adb1a1` 修复 Numeric 异步输入焦点/旧 prop 覆盖，另补 Profile 可见名称；9 组前端（新增真实组件+Store 跨 gate 回归）、77 项 native、49 项 core 及严格检查实际通过。仍需完成当前 head 两项远端 CI，尤其到达 Profiles/Doctor 余下真实验收。

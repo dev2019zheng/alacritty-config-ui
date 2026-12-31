@@ -2,6 +2,28 @@
 
 更新：2026-12-31 UTC。对应 [验收矩阵](ACCEPTANCE.md) 全部 123 项（85 原有 + 38 新增）；上一轮实现分支 `feat/ui-redesign`，功能集成基线 `30fa357`。本记录区分已运行的部分证据与每项完整验收，不能用单元测试或浏览器示例当作真实 Alacritty GUI 通过。
 
+## v1.3 R2 远端实际 CI 结果与 R3 修复（2026-12-31 UTC）
+
+远端 [Draft PR #4](https://github.com/dev2019zheng/alacritty-config-ui/pull/4) R2 head `9defc97158d16277d1775a6b665e9e315112d792`；下述为该精确提交真实证据，不是尚未发布的 R3 修复结果。
+
+### 已通过的部分实际证据
+
+- [常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628972) **成功**。 [macOS](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628972/job/163912366134) 77 Pass / 0 Fail / 2 ignored（原 Doctor 规范路径/实际身份的 macOS 断言已通过），前端 typecheck/build/8 组测试与严格 Clippy 通过；native-core 46 单测 + 3 集成均 Pass，174/174 真实 bundled theme 文件往返与源保持；[Linux](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628972/job/163913732558) 78 Pass / 0 Fail / 2 ignored；[Windows](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628972/job/163913732589) 70 Pass / 0 Fail / 2 ignored。macOS、Linux、Windows 三个平台 package jobs 均实际构建成功。各平台测试数不同是适用/门控测试集合不同，不能相加为验收 ID 数；包构建不是签名、公证、安装后/卸载行为或 GUI 实机验收。
+- [Linux 原生 GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628986/job/163912366527) 真正生产 Tauri、v1.2 主要真实 GUI/保存/IPC 回归以及 Manual 默认流程通过。明确用户 opt-in 的 Root mtime-only 兼容分支，实际隔离 GTK XDG Settings Portal 连续 Light↔Dark 10 轮：同一个 Alacritty 0.17.0 进程 PID、实际选定窗口 ID 均未替换/重启；每轮真实 global 和 exact-window 只读 IPC 均报告对应颜色/受管 import，active 精确等于目标 slot 文件；Root SHA256/实际文件 inode/权限不变，实际仅 mtime 通知，槽、原始 preset/import 均不变。同值事件无重复写入/通知。**这是首轮旧窗口热重载缺陷的实际兼容分支复验证据**，不是仅显示了系统状态或磁盘配色；严格默认首次完整进程重启分支及其他平台/版本仍待验。
+- 同一实际运行随后通过非活动槽保存时 active/Root 不变、Pause 时系统变化不写、Resume 应用最新系统色、dirty 字体草稿导致自动事件暂停且草稿不丢、Discard 后真实原窗口恢复最新色，以及 Disable/Restore original：原 import 顺序、其他数据/comment 和原件哈希保留，真实终端回原配色，关闭后系统事件不再写入。AUTO02/03/04/07/09 获具体部分原生证据，完整各行仍 Not run。
+
+### R2 实际失败及 R3 行动
+
+- 同一个 Linux 原生 smoke **整体失败**，位置在上述 Auto 流程全部完成后才进入的 `profile_workflow`：Work 独立 Profile 的登记、同 inode 硬链接别名拒绝、第一次字体编辑、dirty switch 的 Cancel/Discard、Default 与 Work 原文件哈希不变，重新选择 Work 正确显示原字号 18 均已到达/通过前置断言。第二次字体输入目标 20 未激活 Save，等待 “second font draft” 超时。 [诊断归档](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52942628986/artifacts/18321625114) 的真实窗口截图/DOM 记录显示原始输入为 `018`、滑块仍为 18、状态 Saved。
+- 已定位待修的交互竞态：异步 editor activity gate 在首次输入/清理与 native acknowledgement 之间临时禁用 Numeric，旧 props 反写输入，随后键入的字符或整份草稿被拒绝/覆盖。须修真正输入/写者协调，不允许放宽 smoke、改为直接调用 store/invoke 或跳过第二次实际输入。保留原输入缓冲/事件顺序，确保目标 Profile/代际有效、失败/过期事件不串写，回退草稿保护仍生效；测试连续与慢速真实键入、快速切换/过期确认、其余数字控件、防止外部颜色事件覆盖。
+- R3 尚待集成实际测试、最新 head 独立常规 CI 与完整真实 Linux smoke 复验，继续验证其后的 Profiles Save/Launch（实际 Default 与 Work 进程）、Doctor、独立/共享副本及 portable 导入导出等此前未到达的分支。因 R2 后半段失败，不能将先前成功段推断为整套通过；尤其严格模式、macOS/Windows GUI、Wayland、0.15/0.16 实际终端、后台启动/卸载、无障碍等完整门槛仍缺。保留原 85 项完整状态与新增 38 项 **Not run**，PR #4 继续 Draft，不合并/发布。
+
+### R3 本地修复与复测（源码集成 3adb1a1）
+
+- 修复真实键入竞态：在等待 native editor gate 时不禁用设置输入，保留焦点和原始文本；显示仅用于呈现的待处理意图，得到 native acknowledgement 后按顺序应用到最新已核验配置，再允许保存。Save、跨档案切换、重载等实际事务在 gate 等待期间保持阻止；代际变化不串写。Numeric 不再使用过期 props 覆盖正在输入的值；相同根重新打开/丢弃时按会话代际重新挂载。Profile 工具栏保持可见的名称、准确路径 title 与可访问标签。
+- 新增 pinned dev-only React renderer 的实际 Numeric 组件及 Zustand Store 回归：延迟 gate 期间连续真实组件输入事件 2→20、不禁用输入/不提前写 native、切换阻止、blur 不还原旧值；获 ack 后保留先到的 watcher 配色，正确保存 Work 而 Default 不变，快速改回原值不 dirty。真实 GUI 烟测仍通过 WebDriver 输入、断言原始值/滑块/有效/可用/Save/实际独立文件；不直接注入 store、更不跳过失败场景。附加可见 Profile 标签断言，增补 raw/model/caret/focus 失败诊断。
+- 本地 `npm run typecheck`、`npm test` **9 组**、`npm run build`、Rustfmt/严格 Clippy 均通过；实际 Tauri-linked native 77 Pass/0 Fail/2 Ignored/1 Filtered（沙箱 AF_UNIX，远端仍完整执行）；native-core 46+3 Pass（174/174 实际主题）；Python 烟测语法通过。最新远端实际 GUI 与常规三平台 CI 仍待执行。新增 38 项完整验收仍 Not run，不将 R2 部分证据与 R3 本地检查混成完整通过。
+
 ## v1.3 首轮实际 PR CI 失败及修复范围变更（2026-12-31 UTC）
 
 - 远端功能 head `90f69e4de3681702ffd95aa705303bb1cb822851`。 [macOS 常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52928602064/job/163865626842) 前端、fmt/严格 Clippy 均成功；Rust 结果 72 Pass、1 Fail、2 ignored。失败为 Doctor provenance 的路径别名断言（macOS `/var` 与 `/private/var` 对应同一实际位置）；不得跳过测试或把该次原生测试标成全绿。三平台打包因 verify 失败尚未取得该 head 的通过证据。
@@ -169,7 +191,7 @@ R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与�
 | DC02 | TOML 语法、类型、范围、枚举、Unicode、重复键、dotted/inline/AOT；三版本真实解析器对照 1.1 差异。 | DC core 语法/跨度/TOML 1.0 保守检查；全版本/平台未验收。 | Not run |
 | DC03 | 合法但 UI 不支持、env、复杂数组、未知字段保留；未知版本/无 CLI 明确有限覆盖。 | DC core 保留未知与支持范围；完整原生未验收。 | Not run |
 | DC04 | 来源链、同文件重复引用、legacy precedence、数组拼接、字段有效来源；真实 0.17 IPC 对照可报告字段。 | S13 import 合并及 DC core provenance；真实 0.17 IPC 未验收。 | Not run |
-| DC05 | 缺失/坏/非字符串/cycle/depth>5/symlink/只读；原生跳过或不完整图明确，禁止危险修复。 | S13/DC 核心深度与循环/错误 fixture；全边界未验收。 | Not run |
+| DC05 | 缺失/坏/非字符串/cycle/depth>5/symlink/只读；原生跳过或不完整图明确，禁止危险修复。 | S13/DC 核心深度与循环/错误 fixture；R2 macOS Doctor 规范路径身份修复及常规 native 单测通过，完整真实异常未验收。 | Not run |
 | DC06 | 三版本及各平台/restart 规则与真实探测，WheelUp/Down、Wayland、macOS-only/blur；既有值保留。 | DC 规则已实现；实际各版本平台行为未验收。 | Not run |
 | DC07 | 白名单修复 diff、取消零变更、接受仅 dirty、Save/重读、非目标 hash 不变；冲突/预设/只读拒绝。 | DC core 真实临时文件修复草稿/过期保护；生产 UI/保存未验收。 | Not run |
 | DC08 | 外部编辑/并发扫描/保存/Profile 切换使旧计划失效；半失败回滚，草稿保留。 | S13 修订与前端忙碌/失败保护、DC core stale fixture；真实并发未验收。 | Not run |
@@ -177,29 +199,29 @@ R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与�
 | DC10 | 迁移取消、碰撞、路径逃逸、不可读、CLI 缺失/异常/超时/输出坏/中断，原件目标不变，重试另存成功，只有明确 Open 才激活。 | DC core 碰撞/过期/迁移取消；完整异常与真实 UI 未验收。 | Not run |
 | DC11 | 原生 Light/Dark×EN/ZH、键盘/窄窗/空态/取消/过期/加载/错误及辅助技术。 | 双语 UI 已接入；真实原生视觉/辅助技术未验收。 | Not run |
 | DC12 | 离线、配额、取消、安全日志；实际携带敏感 env/命令，证明检查不执行配置脚本；原生 CI 和三平台验收。 | 真实迁移 fixture 合成命令 marker 未执行；完整离线/限额/三平台未验收。 | Not run |
-| AUTO01 | 默认手动关闭监听，跟随系统默认为严格模式（兼容 Root mtime 关闭），UI 明暗不触发 Save/终端文件写入；升级旧策略/新建/导入 Profile 不继承 opt-in。 | 第一轮 Linux 真实手动 GUI 与外壳独立性已通过；修订后兼容默认关/导入/升级仍待复验。 | Not run |
-| AUTO02 | 两槽选择、预览、草稿、取消零磁盘变化；非活动槽保存不更新 active。 | AT core 非活动槽仅写对应文件；完整 GUI 未验收。 | Not run |
-| AUTO03 | 首次授权准确路径/diff/备份，事务只写管理文件及精确 import；原 base/theme/preset/绑定/非颜色 hash 不变。兼容通知须独立明确确认已验证 Root 路径及仅 mtime 副作用，默认不触碰 Root。 | AT core 与第一轮真实 Linux 盘上 active/import 已生成；兼容授权/安全通知待验。 | Not run |
-| AUTO04 | 真实 OS Light↔Dark ≥10 轮；默认严格模式首次设置后完整退出/重启受影响 Alacritty 进程一次，后续每次只替换 active、Root SHA/身份/权限/mtime 不变；兼容 opt-in 分支须证明启用 import 前已运行的同一实际目标进程/窗口不重启并真实切换 ≥10 轮，每次仅 Root mtime 通知、其 bytes/身份/权限等不变；重复/同色去重，无额外通知。0.16+ 仅准确目标窗口只读 IPC/可复核观察，0.15.1 实际终端观察；不以全局或其他窗口值冒充。 | 第一轮 CI 实际 Portal 与 active Light 成功，启用前旧窗口读取超时（非完整 Pass）；严格重启 + opt-in 同进程各 ≥10 真实切换待 R2。 | Not run |
-| AUTO05 | 无 IPC、live reload 关闭、CLI 未安装；区分系统/磁盘/兼容通知/准确终端确认，未经证据不宣称生效。live reload off 无 mtime 通知、不擅改开关；首次严格模式完整重启指引，不仅新开同一进程窗口，不自动关闭或启动终端。 | 第一轮盘上与终端状态差异真实复现；完整重启指引/兼容禁用/准确窗口证据待验。 | Not run |
-| AUTO06 | Root 颜色覆盖、legacy imports、混合主题、相对路径、循环/缺失/Nix symlink/只读/多 Profile 共用冲突安全拒绝，Doctor 可定位；兼容通知前必须核验 Root 所有权、规范路径、真实文件身份与安全权限，任何危险链接/歧义拒绝。 | AT core root/mixed 禁止 fixture；Root mtime 安全文件身份及其他异常待实际复验。 | Not run |
-| AUTO07 | dirty/Save/恢复操作期间暂停最新系统事件，恢复后只应用最终期望，草稿不丢失；未成功提交 active 内容变化、仅预览/非活动槽/重复事务不触碰 Root mtime。 | X13 busy/revision guard fixture；暂停通知及最新 OS 事件真实组合待验。 | Not run |
-| AUTO08 | 外部编辑、权限失败、中断、并发实例/重复事件不抢写，保留最后成功颜色，可恢复；兼容模式 Root 已变/身份冲突/通知失败时不重写、不替换不安全路径，清晰区分 active 已保存与通知失败/原生未知，不伪成功。核对 Root SHA256、inode 或文件 ID、权限及 mtime。 | AT core 外部编辑/重复模式保护；Root mtime 失败/元数据守卫与跨实例待实际复验。 | Not run |
-| AUTO09 | 暂停保持 active，恢复复验；恢复启用前配色/保留当前并解除管理两分支、外部冲突保护；撤回兼容通知后继续严格模式，下次真实变化只更新 active，不更新 Root mtime。 | AT core 恢复原 import fixture；兼容撤回、严格不动 Root 及完整异常待验。 | Not run |
+| AUTO01 | 默认手动关闭监听，跟随系统默认为严格模式（兼容 Root mtime 关闭），UI 明暗不触发 Save/终端文件写入；升级旧策略/新建/导入 Profile 不继承 opt-in。 | R1/R2 实际 Linux Manual 默认及外壳独立行为通过；修订后兼容 opt-in 默认关已验证相关 UI/fixture，升级/导入/全平台待验。 | Not run |
+| AUTO02 | 两槽选择、预览、草稿、取消零磁盘变化；非活动槽保存不更新 active。 | R2 真 Linux 双槽选择/取消、真实非活动槽保存不重写 active 或 Root；完整平台/边界未验收。 | Not run |
+| AUTO03 | 首次授权准确路径/diff/备份，事务只写管理文件及精确 import；原 base/theme/preset/绑定/非颜色 hash 不变。兼容通知须独立明确确认已验证 Root 路径及仅 mtime 副作用，默认不触碰 Root。 | R2 真 Linux 兼容授权/确认及受管 import、原 preset/import 哈希未动；全初始异常及严格分支待验。 | Not run |
+| AUTO04 | 真实 OS Light↔Dark ≥10 轮；默认严格模式首次设置后完整退出/重启受影响 Alacritty 进程一次，后续每次只替换 active、Root SHA/身份/权限/mtime 不变；兼容 opt-in 分支须证明启用 import 前已运行的同一实际目标进程/窗口不重启并真实切换 ≥10 轮，每次仅 Root mtime 通知、其 bytes/身份/权限等不变；重复/同色去重，无额外通知。0.16+ 仅准确目标窗口只读 IPC/可复核观察，0.15.1 实际终端观察；不以全局或其他窗口值冒充。 | R2 真 XDG Portal 10 轮、同 Alacritty 0.17 进程/准确窗口，global+exact-window 只读 IPC、active 与 slot 精确字节、原 Root SHA/身份/权限不变且仅 mtime；同值无写。严格重启分支、其他版本/平台仍待验。 | Not run |
+| AUTO05 | 无 IPC、live reload 关闭、CLI 未安装；区分系统/磁盘/兼容通知/准确终端确认，未经证据不宣称生效。live reload off 无 mtime 通知、不擅改开关；首次严格模式完整重启指引，不仅新开同一进程窗口，不自动关闭或启动终端。 | R1 磁盘/终端不一致已复现；R2 兼容分支实际准确终端只读 IPC 通过；strict/restart、无 IPC/关闭 live reload 等完整组合待验。 | Not run |
+| AUTO06 | Root 颜色覆盖、legacy imports、混合主题、相对路径、循环/缺失/Nix symlink/只读/多 Profile 共用冲突安全拒绝，Doctor 可定位；兼容通知前必须核验 Root 所有权、规范路径、真实文件身份与安全权限，任何危险链接/歧义拒绝。 | AT core root/mixed/身份守卫与 R2 native 单测；实际硬链接 Profile alias 拒绝，完整 Auto 异常组合待验。 | Not run |
+| AUTO07 | dirty/Save/恢复操作期间暂停最新系统事件，恢复后只应用最终期望，草稿不丢失；未成功提交 active 内容变化、仅预览/非活动槽/重复事务不触碰 Root mtime。 | R2 真 Linux Pause/Resume、dirty 字体草稿阻止 OS 写且不丢、Discard 后同准确终端应用最新颜色，Root 内容不动；其他平台及所有竞争条件待验。 | Not run |
+| AUTO08 | 外部编辑、权限失败、中断、并发实例/重复事件不抢写，保留最后成功颜色，可恢复；兼容模式 Root 已变/身份冲突/通知失败时不重写、不替换不安全路径，清晰区分 active 已保存与通知失败/原生未知，不伪成功。核对 Root SHA256、inode 或文件 ID、权限及 mtime。 | R2 兼容分支实际 Root SHA/身份/权限不变、同值/暂停不通知；外部冲突 fixture 与各失败恢复/跨实例完整原生待验。 | Not run |
+| AUTO09 | 暂停保持 active，恢复复验；恢复启用前配色/保留当前并解除管理两分支、外部冲突保护；撤回兼容通知后继续严格模式，下次真实变化只更新 active，不更新 Root mtime。 | R2 真 Linux Disable/Restore-original：原 import 序、其他字段/comment、原件哈希、真实终端复原且关闭后不写通过；Keep current、撤回兼容后严格及全异常待验。 | Not run |
 | AUTO10 | 前台默认、托盘与登录启动独立 opt-in、Quit/禁用/卸载清理、重启补偿，不残留未经授权监听。 | 后台/登录辅助实现；真实平台登录/托盘/卸载均未验收。 | Not run |
-| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；严格/兼容通知 0.17 主验收、0.16.1/0.15.1 回归；使用真实准确目标终端而非模拟、全局或未确认窗口值；不可支持的环境明确降级。 | 首轮 Linux X11 Portal 盘上真实信号已确认，但首次已有终端超时；严格/兼容 R2 及其他平台未验收。 | Not run |
-| AUTO12 | 双语、两种外壳主题、键盘、状态/错误/取消，真实系统/期望/磁盘/兼容通知/准确终端已验证状态区别；兼容开关明确仅 mtime、默认关闭与可撤回；无网络/遥测/写 IPC。 | UI 已接入；兼容开关/状态区分/真实双语视觉仍待验。 | Not run |
-| PRF01 | Default 固定置顶且不可移除/改名/任意换绑（UI 与后端双重保护，清单损坏/restart 仍保留）；按三版本/平台发现实际路径；无文件显示内置值，只有显式确认才创建；只读/损坏交 Doctor、不自动修复；选择器搜索、键盘、明暗双语、窄窗、重启恢复。 | PF shim reserved ID/manifest/精确 XDG/.yml；真实 Default UI 与内置值仍未验收。 | Not run |
-| PRF02 | 新建空白、登记既有、重名/别名/缺失/权限异常处理，外部 hash 不变。 | PF shim 图与碰撞 fixture；真实文件选择器/清单操作未验收。 | Not run |
+| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；严格/兼容通知 0.17 主验收、0.16.1/0.15.1 回归；使用真实准确目标终端而非模拟、全局或未确认窗口值；不可支持的环境明确降级。 | R2 Linux X11 真 Portal + 0.17 同准确终端 10 轮兼容分支通过，严格/Wayland/macOS/Windows/旧版本真实 OS 未验收。 | Not run |
+| AUTO12 | 双语、两种外壳主题、键盘、状态/错误/取消，真实系统/期望/磁盘/兼容通知/准确终端已验证状态区别；兼容开关明确仅 mtime、默认关闭与可撤回；无网络/遥测/写 IPC。 | R2 真实 Linux 英文状态及授权文案在烟测中观察、准确窗口证据获；双语/明暗、窄窗/辅助技术完整待验。 | Not run |
+| PRF01 | Default 固定置顶且不可移除/改名/任意换绑（UI 与后端双重保护，清单损坏/restart 仍保留）；按三版本/平台发现实际路径；无文件显示内置值，只有显式确认才创建；只读/损坏交 Doctor、不自动修复；选择器搜索、键盘、明暗双语、窄窗、重启恢复。 | PF shim reserved ID/manifest/精确 XDG/.yml；R2 实际 Default/Work 前置选择，真实完整无文件/重启/内置值仍待验。 | Not run |
+| PRF02 | 新建空白、登记既有、重名/别名/缺失/权限异常处理，外部 hash 不变。 | R2 真 Linux Work 登记与同 inode 硬链接别名拒绝，原 Work/Default 文件哈希未改；完整异常与真实独立新建待验。 | Not run |
 | PRF03 | 复杂图深拷贝（嵌套、相对/绝对、重复、特殊字符、TOML1.1/旧版、未知/注释）；只改副本；失败清掉 staging 不注册。 | PF shim 重复嵌套/注释副本 fixture；完整真实三版本验收未执行。 | Not run |
 | PRF04 | 共享基线真实优先级；标量 overlay 生效且 Base 不变；继承数组删除/不可表达拒绝；外部变更冲突。 | S13 层级图保护与 PF 共享机制；真实 overlay/复杂数组未验收。 | Not run |
 | PRF05 | 自定义改名/移除/重定位不删移原文件，不停止已有终端；全部自定义移除后 Default 仍存在；移除当前项时遵循草稿保护并回 Default；清单损坏、保存失败、重启恢复。 | PF shim manifest 保留与 root 保护；真实移除/restart 未验收。 | Not run |
-| PRF06 | dirty/主题试览/无效输入切换三分支；Save/目标读失败、快速切换与过期异步事件无串写。 | X13 v13-store 切换、失败与 stale guard；真实 native 并发未验收。 | Not run |
-| PRF07 | 各 root Save/备份恢复隔离、外部修改保护、独立预览不显示已切走数据。 | S13 修订/事务与 PF root 绑定；真实备份/独立预览未验收。 | Not run |
+| PRF06 | dirty/主题试览/无效输入切换三分支；Save/目标读失败、快速切换与过期异步事件无串写。 | R2 实际 Work 第一字体编辑/Cancel/Discard/返回 Work 字号18和原哈希通过；随后第二次编辑目标20未激活 Save 超时（raw 018、slider 18、Saved），R3 修 Numeric gate/stale props 竞态，完整流程尚未通过。 | Not run |
+| PRF07 | 各 root Save/备份恢复隔离、外部修改保护、独立预览不显示已切走数据。 | R2 真实登记及取消/放弃两 root 文件 SHA 不变；第二次输入未激活 Save，真正独立保存/备份/独立预览尚未通过。 | Not run |
 | PRF08 | 实际 shell/cwd/env 编辑回读，空格/Unicode/argv、缺 shell/目录、旧键和权限冲突，日志不记录 env 值。 | PF shim launch 参数/env 碰撞保护；真实进程 cwd/env 未验收。 | Not run |
-| PRF09 | 三平台实际启动 Default（无 --config-file、正确默认发现/无文件时内置值）与不同 root 的自定义 Alacritty 0.17 窗口、两色/标题/cwd/shell；自定义启动不改全局配置，发现路径变化或坏文件不可虚报；0.15.1/0.16.1 回归，失败不虚报。 | 实际启动的原生 smoke 已编写，尚未运行。 | Not run |
+| PRF09 | 三平台实际启动 Default（无 --config-file、正确默认发现/无文件时内置值）与不同 root 的自定义 Alacritty 0.17 窗口、两色/标题/cwd/shell；自定义启动不改全局配置，发现路径变化或坏文件不可虚报；0.15.1/0.16.1 回归，失败不虚报。 | 真实启动扩展已编写，但 R2 在此前第二次字体编辑处失败，Default/Work 实际启动场景未到达。 | Not run |
 | PRF10 | 首次或参数变更授权、外部命令/环境审查不自动 launch；无 CLI/版本未知, dirty 启动三分支及保存失败不会启动。 | PF shim launch 参数及 X13 草稿 guard；完整原生授权/启动未验收。 | Not run |
 | PRF11 | 目录包 export/import round-trip、相对导入、机器依赖、敏感排除、不带授权；路径逃逸/链接/碰撞拒绝。 | PF shim 图复制/路径安全；实际包 round-trip GUI 未验收。 | Not run |
 | PRF12 | Doctor scope/过时计划拒绝，路径身份哈希不串。 | S13/PF revision binding、Doctor stale fixture；真实交叉切换未验收。 | Not run |
 | PRF13 | Auto 与 Profile 唯一路径/默认关闭/移除停监听；Default 无真实可写文件不可启用自动主题，实际根变化暂停策略；跨 Profile 并发/共享基线冲突，其他源原 hash。 | AT/PF backend root/共享守卫；真实 OS 跨 Profile 未验收。 | Not run |
-| PRF14 | 现有六页/五步引导/主题选中 Save/已有 85 项回归；新增项真实功能无占位，缺证据不得标通过。 | X13 8 前端脚本、S13 174/174 部分回归；完整旧 85 原生矩阵待测。 | Not run |
+| PRF14 | 现有六页/五步引导/主题选中 Save/已有 85 项回归；新增项真实功能无占位，缺证据不得标通过。 | R2 三平台常规 CI、174/174 core、Linux 真实 v1.2 烟测及自动主题前段通过；后续 Profile 第二次输入实测失败，完整 85 原生与 38 新增矩阵待验。 | Not run |

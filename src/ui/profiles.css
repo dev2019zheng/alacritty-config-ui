@@ -1,6 +1,10 @@
-.profile-selector{position:relative;min-width:0;flex:none}
-.profile-selector>button{max-width:164px}
-.profile-selector>button>span{overflow:hidden;text-overflow:ellipsis}
+/* The legacy filepath percentage cap is relative to the *nested* selector,
+   not the toolbar. Give this flex item its own responsive width and let only
+   the name truncate; lock/chevron and the popup remain accessible. */
+.profile-selector{position:relative;flex:0 1 clamp(108px,16vw,184px);width:clamp(108px,16vw,184px);min-width:88px}
+.toolbar .profile-selector>.filepath{width:100%;max-width:none;min-width:0;justify-content:flex-start}
+.toolbar .profile-selector>.filepath>span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toolbar .profile-selector>.filepath>svg:last-child{display:block;flex:none}
 .profile-popup{position:absolute;top:calc(100% + 6px);left:0;width:min(310px,80vw);z-index:120;background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:8px;box-shadow:0 8px 24px #0002}
 .profile-search{display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:0 6px}
 .profile-search input{width:100%;min-width:0;border:1px solid var(--stroke);border-radius:6px;background:var(--input);padding:6px}

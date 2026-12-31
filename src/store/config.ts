@@ -6,6 +6,9 @@ import type { FontFamilyInfo, RuntimeInfo } from "../ui/contracts";
 interface ConfigStore {
   config: ConfigStateDto | null;
   savedConfig?: EditorConfig;
+  // Presentation-only projection of input intents waiting for the native edit gate.
+  queuedMerged?: EditorConfig;
+  sessionKey:number;
   themes: ThemeEntryDto[];
   fonts: FontFamilyInfo[];
   themeDiagnostics:string[];
@@ -39,6 +42,11 @@ interface ConfigStore {
 }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+export function settingControlsBusy(state: Pick<ConfigStore,"loading"|"saving"|"editing">, page:string, autoSaving:boolean):boolean {
+  // Gate acquisition must block actions that change roots or write files, not
+  // focused setting inputs. The queue records subsequent keystrokes in order.
+  return state.loading||state.saving||autoSaving||(state.editing&&(page==="config"||page==="themes"));
+}
 let pendingPatch = false;
 let bootstrapped = false;
 export const useConfigStore = create<ConfigStore>()((set, get) => {
@@ -52,7 +60,7 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
   let editorHeld = false;
   let gateVerified=false;
   let activityTail: Promise<unknown> = Promise.resolve();
-  let localEdits: Promise<unknown> = Promise.resolve();
+  const localEdits:Array<(draft:EditorConfig)=>void>=[];
   let localEditCount = 0;
   let generation = 0;
   const activity = <T,>(fn: () => Promise<T>): Promise<T> => {
@@ -135,7 +143,7 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
       generation++;
       gateVerified=editorHeld;
       persisted=structuredClone(config);
-      set({config, savedConfig: config ? structuredClone(config.merged) : undefined, hasSaved: false,lastSavedAt:null,
+      set({config, queuedMerged:undefined, sessionKey:generation, savedConfig: config ? structuredClone(config.merged) : undefined, hasSaved: false,lastSavedAt:null,
         ...(config ? {} : {themes:[],themeDiagnostics:[]})});
       if(config)await refresh();
       return true;
@@ -169,7 +177,7 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
     set({config: {...current, merged, dirty}, status: null});
   };
   return {
-    config: null, themes: [], fonts: [], themeDiagnostics: [], runtime: null, loading: false, saving: false, editing: false,
+    config: null, queuedMerged:undefined, sessionKey:0, themes: [], fonts: [], themeDiagnostics: [], runtime: null, loading: false, saving: false, editing: false,
     error: null, status: null, hasSaved: false, lastSavedAt:null,
     async bootstrap(loader) {
       if (bootstrapped) return !!get().config;
@@ -199,8 +207,8 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
     createConfig: path => load(() => api.createConfig(path)),
     reload: () => load(api.reloadConfig),
     async save() {
-      if (!get().config?.dirty) return true;
       if (get().loading || get().saving || get().editing) return false;
+      if (!get().config?.dirty) return true;
       set({saving: true, error: null, status: null});
       try {
         if(!await holdEditor())return false;
@@ -217,16 +225,28 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
       if(!get().config || get().config?.readOnly || get().loading || get().saving)return;
       const expected=generation;
       if(!api.isTauriRuntime || (editorHeld && gateVerified && localEditCount===0)){commitLocalPatch(mutate,expected);return;}
-      // A first edit waits for native acknowledgement. Multiple input events
-      // while waiting preserve order and never touch a newly selected profile.
+      // The first edit waits for the native gate; keep subsequent inputs
+      // responsive by projecting the queued intents into presentation state.
+      // This projection is never submitted to native. Once the gate acknowledges,
+      // replay the whole queue against the fresh native graph in one local commit.
+      const projection=structuredClone(get().queuedMerged??get().config!.merged);
+      mutate(projection);
+      localEdits.push(mutate);
       ++localEditCount;
-      set({editing:true});
-      const operation=localEdits.then(async()=>{
-        if(await holdEditor())commitLocalPatch(mutate,expected);
-      });
-      localEdits=operation.catch(error=>set({error:message(error)})).finally(()=>{
-        if(--localEditCount===0)set({editing:false});
-      });
+      set({editing:true,queuedMerged:projection});
+      if(localEditCount!==1)return;
+      void (async()=>{
+        try {
+          if(await holdEditor())commitLocalPatch(draft=>{
+            for(const edit of localEdits)edit(draft);
+          },expected);
+        } catch(error) {set({error:message(error)});}
+        finally {
+          localEditCount=0;
+          localEdits.length=0;
+          set({editing:false,queuedMerged:undefined});
+        }
+      })();
     },
     applyTheme: (entry, customName) => stage(() => api.applyThemeEntry(entry, customName)),
     setBase: path => stage(() => api.setBaseImport(path)),
@@ -240,7 +260,7 @@ export const useConfigStore = create<ConfigStore>()((set, get) => {
         const config=await enqueue(()=>api.copyToUser(path,merged));
         generation++;
         pendingPatch=false;
-        set({config});
+        set({config,sessionKey:generation,queuedMerged:undefined});
         return true;
       }catch(error){set({error:message(error)});return false;}
       finally{set({saving:false});}

@@ -36,7 +36,7 @@ export function ProfileSelector({profiles,recentIds,currentId,currentRoot,disabl
   const other=matching.filter(p=>p.id!==api.DEFAULT_PROFILE_ID&&!recentIds.includes(p.id));
   const option=(p:Profile)=><button key={p.id} data-testid={`profile-option-${p.id}`} type="button" className={p.id===currentId?"active":""} aria-current={p.id===currentId} onClick={()=>{setExpanded(false);button.current?.focus();onSelect(p.id)}}><span>{p.id===api.DEFAULT_PROFILE_ID&&<LockKeyhole size={14}/>} {profileName(p,t)}</span><small>{status(p,t)}</small></button>;
   return <div className="profile-selector" onKeyDown={e=>{if(e.key==="Escape"&&expanded){e.stopPropagation();setExpanded(false);button.current?.focus()}}}>
-    <button type="button" ref={button} data-testid="profile-selector" className="button secondary filepath" title={currentRoot??current?.rootPath??undefined} disabled={disabled} aria-expanded={expanded} aria-controls="profile-options" onClick={()=>{setExpanded(v=>!v);setQ("")}}>
+    <button type="button" ref={button} data-testid="profile-selector" className="button secondary filepath" title={currentRoot??current?.rootPath??undefined} aria-label={t("Current profile: ","当前档案：")+(current?profileName(current,t):t("Unregistered config","未登记的配置"))} disabled={disabled} aria-expanded={expanded} aria-controls="profile-options" onClick={()=>{setExpanded(v=>!v);setQ("")}}>
       {current?.id===api.DEFAULT_PROFILE_ID&&<LockKeyhole size={14}/>}<span>{current?profileName(current,t):t("Unregistered config","未登记的配置")}</span><ChevronDown size={14}/>
     </button>
     {expanded&&<div id="profile-options" ref={popup} className="profile-popup" role="group" aria-label={t("Profiles","配置方案")}>

@@ -82,7 +82,7 @@ export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch,
       {importError&&<p role="alert" className="error">{importError}</p>}
     </section>
     <section className="section"><h2>{t("Save & recovery","保存与恢复")}</h2>
-      <div className="row"><label htmlFor="live-reload">{t("Live config reload","实时配置重载")}</label><input id="live-reload" type="checkbox" checked={config.merged.general.live_config_reload} disabled={busy||readOnly||!!autoDraftDirty} onChange={e=>patch(d=>{d.general.live_config_reload=e.target.checked})}/></div>
+      <div className="row"><label htmlFor="live-reload">{t("Live config reload","实时配置重载")}</label><input id="live-reload" type="checkbox" checked={config.merged.general.live_config_reload} disabled={busy||readOnly||!!autoDraftDirty} onChange={e=>{const checked=e.target.checked;patch(d=>{d.general.live_config_reload=checked});}}/></div>
       <div className="row"><span>{t("Last successful save","上次成功保存")}</span><span className="muted">{store.lastSavedAt?new Date(store.lastSavedAt).toLocaleString():t("None in this session","本次会话尚未保存")}</span></div>
       <div className="row"><span>{t("Pending changes","待保存变更")}</span><span className="muted">{dirtySections.length ? dirtySections.join(", ") : config.dirty ? t("File paths or imports","文件路径或导入") : t("None","无")}</span></div>
       {dirtySections.length>0&&<details className="advanced"><summary>{t("View changes","查看差异")}</summary><div className="advanced-body">{dirtySections.map(key=><div key={key}><h3>{key}</h3><pre className="mono" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(savedConfig?.[key],null,2)}{"\n→\n"}{JSON.stringify(config.merged[key],null,2)}</pre></div>)}</div></details>}

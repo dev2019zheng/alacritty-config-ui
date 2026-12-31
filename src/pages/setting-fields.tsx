@@ -35,17 +35,29 @@ export function Numeric({field,label,value,onChange,invalid,t,rule,slider,unit,d
 }) {
   const [raw,setRaw]=useState(()=>String(value)), [bad,setBad]=useState(false);
   const callback=useRef(invalid); callback.current=invalid;
-  const last=useRef(value);
-  useEffect(()=>{if(last.current!==value){last.current=value;if(!bad)setRaw(String(value));}},[value,bad]);
+  const priorProp=useRef(value), desired=useRef(value), pending=useRef<number|null>(null), focused=useRef(false);
+  useEffect(()=>{
+    // React may deliver old value props while the first keystroke waits for the
+    // native gate. An invalid→valid transition alone isn't a prop change, and
+    // acknowledgement of an earlier digit must not rewrite the focused text.
+    if(priorProp.current===value)return;
+    priorProp.current=value;
+    if(pending.current!==null){
+      if(pending.current!==value)return;
+      pending.current=null;
+    }
+    desired.current=value;
+    if(!bad&&!focused.current)setRaw(String(value));
+  },[value,bad]);
   useEffect(()=>()=>callback.current(field,false),[field]);
   function set(valueText:string) {
     setRaw(valueText);
     const next=parseNumber(valueText,rule);
     const error=next===null;
     setBad(error); callback.current(field,error);
-    if(next!==null && next!==value){last.current=next;onChange(next);}
+    if(next!==null && next!==desired.current){desired.current=next;pending.current=next;onChange(next);}
   }
-  function revert() {setRaw(String(value));setBad(false);callback.current(field,false);last.current=value;}
+  function revert() {setRaw(String(desired.current));setBad(false);callback.current(field,false);}
   const errorId=field.replace(/\./g,"-")+"-error";
   const rangeLabel=label+" "+t("slider","滑杆");
   return <div className="settings-number">
@@ -54,7 +66,7 @@ export function Numeric({field,label,value,onChange,invalid,t,rule,slider,unit,d
         value={value} disabled={disabled} onChange={e=>set(e.target.value)}/>}
       <input type="text" className="settings-numeric-input" inputMode={rule.integer?"numeric":"decimal"} aria-label={label} value={raw}
         aria-invalid={bad||undefined} aria-describedby={bad?errorId:undefined} disabled={disabled}
-        onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();revert();}else if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();const n=value+(e.key==="ArrowUp"?1:-1)*(slider?.step??1);if(parseNumber(String(n),rule)!==null)set(String(n));}}} onBlur={()=>{if(!bad)setRaw(String(value));}}/>
+        onChange={e=>set(e.target.value)} onKeyDown={e=>{if(e.key==="Escape"){e.preventDefault();revert();}else if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();const n=desired.current+(e.key==="ArrowUp"?1:-1)*(slider?.step??1);if(parseNumber(String(n),rule)!==null)set(String(n));}}} onFocus={()=>{focused.current=true;}} onBlur={()=>{focused.current=false;if(!bad)setRaw(String(desired.current));}}/>
       {unit&&<span className="muted settings-unit">{unit}</span>}
     </div>
     {bad&&<div id={errorId} role="alert" className="settings-field-error">{rule.integer?t("Enter an integer","请输入整数"):t("Enter a number","请输入数字")} {rule.min}–{rule.max}{rule.forbidden?.length?"; "+t("not allowed:","不允许：")+" "+rule.forbidden.join(", "):""}. <button type="button" onClick={revert}>{t("Revert","还原")}</button></div>}

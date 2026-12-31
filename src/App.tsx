@@ -5,7 +5,7 @@ import {WebviewWindow} from "@tauri-apps/api/webviewWindow";
 import {listen} from "@tauri-apps/api/event";
 import {invoke} from "@tauri-apps/api/core";
 import {ExternalLink,FolderOpen,RefreshCw,Save,FilePlus,X,Play} from "lucide-react";
-import {useConfigStore} from "./store/config";
+import {useConfigStore,settingControlsBusy} from "./store/config";
 import {isTauriRuntime} from "./lib/commands";
 import {Shell,useUiPreferences} from "./ui/Shell";
 import {getInitialPage,rememberPage} from "./ui/preferences";
@@ -77,14 +77,16 @@ function Editor() {
     },
   });
   const busy=nativeBusy||auto.saving;
+  const controlsBusy=settingControlsBusy(store,page,auto.saving);
+  const displayedCurrent=useMemo(()=>current&&store.queuedMerged?{...current,merged:store.queuedMerged}:current,[current,store.queuedMerged]);
   const dirty=!!current?.dirty||browsing||auto.dirty;
   const saveAvailable=!!current&&!current.readOnly&&!busy&&!invalidFields.size&&dirty&&(!auto.dirty||auto.canSave);
   const preview=useMemo(()=>{
-    const base=current?.merged??builtin;
+    const base=displayedCurrent?.merged??builtin;
     if(!base)return null;
     const config=previewConfig(base,browsing?selected:null);
     return auto.previewColors?{...config,colors:auto.previewColors}:config;
-  },[current,builtin,browsing,selected,auto.previewColors]);
+  },[displayedCurrent,builtin,browsing,selected,auto.previewColors]);
   const themeName=auto.following&&auto.previewColors
     ? t(auto.selectedSlot==="light"?"Light slot preview":"Dark slot preview",auto.selectedSlot==="light"?"明亮配色预览":"暗黑配色预览")
     : browsing?selected!.name:(store.themes.find(entry=>entry.path===current?.activeThemePath)?.name??current?.activeThemePath?.split(/[\\/]/).pop()?.replace(/\.toml$/,""))??(builtin?t("Alacritty built-in defaults","Alacritty 内置默认值"):t("Current configuration","当前配置"));
@@ -142,6 +144,8 @@ function Editor() {
     });
   };
   const navigate=(next:PageId,source:"user"|"guide"="user")=>{
+    const latest=useConfigStore.getState();
+    if(latest.editing||latest.loading||latest.saving||auto.saving)return;
     if(next!==page&&invalidFields.size){store.setError(t("Fix invalid values before leaving this page.","请先修正当前页面的无效值。"));return;}
     if(page==="themes"&&next!=="themes")setSelected(null);
     setPage(next);rememberPage(next,source);
@@ -284,14 +288,14 @@ function Editor() {
     openMigrated={openMigrated} initialPath={candidatePath} scopeKey={activeProfile?.id??current?.rootPath??"none"}/>;
   const manager=profiles&&<ProfileManager list={profiles} currentId={activeProfile?.id??null} currentRoot={current?.rootPath??null}
     busy={busy} onRefresh={refreshProfiles} onSelect={changeProfile} onRemove={unregister} onRelocate={relocate} onLaunch={async id=>{await requestLaunch(id);}} onCreateDefault={createDefault} t={t}/>;
-  const shownConfig=current??(page!=="config"&&page!=="themes"?virtualConfig:null);
-  const pageProps:PageProps|null=shownConfig?{config:page==="colors"&&auto.previewColors?{...shownConfig,merged:{...shownConfig.merged,colors:auto.previewColors}}:shownConfig,savedConfig:page==="colors"&&auto.following?(auto.savedSlotColors?{...shownConfig.merged,colors:auto.savedSlotColors}:undefined):store.savedConfig,themes:store.themes,fonts:store.fonts,selectedTheme:auto.following?(store.themes.find(entry=>entry.path===auto.selectedSourcePath)??null):selected,selectTheme:entry=>void selectTheme(entry),patch,t,runtime:store.runtime,busy,invalid:invalidate,configurationTools:<>{doctor}{manager}</>,autoThemePanel:auto.panel,autoManaged:auto.managed,autoDraftDirty:auto.dirty}:null;
+  const shownConfig=displayedCurrent??(page!=="config"&&page!=="themes"?virtualConfig:null);
+  const pageProps:PageProps|null=shownConfig?{config:page==="colors"&&auto.previewColors?{...shownConfig,merged:{...shownConfig.merged,colors:auto.previewColors}}:shownConfig,savedConfig:page==="colors"&&auto.following?(auto.savedSlotColors?{...shownConfig.merged,colors:auto.savedSlotColors}:undefined):store.savedConfig,themes:store.themes,fonts:store.fonts,selectedTheme:auto.following?(store.themes.find(entry=>entry.path===auto.selectedSourcePath)??null):selected,selectTheme:entry=>void selectTheme(entry),patch,t,runtime:store.runtime,busy:controlsBusy,invalid:invalidate,configurationTools:<>{doctor}{manager}</>,autoThemePanel:auto.panel,autoManaged:auto.managed,autoDraftDirty:auto.dirty}:null;
   const pages:Record<PageId,(props:PageProps)=>ReactNode>={themes:ThemesPage,colors:ColorsPage,window:WindowPage,font:FontPage,terminal:TerminalPage,config:ConfigurationPage};
   const Page=pages[page];
   const toolbar=<>
     {profiles?<ProfileSelector profiles={profiles.profiles} recentIds={profiles.recentIds??[]} currentId={activeProfile?.id??null} currentRoot={current?.rootPath??activeProfile?.rootPath??null} disabled={busy} onSelect={id=>void changeProfile(id)} onManage={()=>navigate("config")} t={t}/>
       :current&&<button className="filepath" title={current.rootPath} onClick={()=>navigate("config")}><FolderOpen size={15}/><span>{current.rootPath.split(/[\\/]/).pop()}</span></button>}
-    <span className={`status ${dirty?"dirty":""}`} role="status" aria-live="polite"><i/><span>{!current?(builtin?t("Built-in defaults","内置默认值"):t("No config","未打开配置")):browsing?t("Theme not saved","主题未保存"):dirty?t("Unsaved","未保存"):t("Saved","已保存")}</span></span>
+    <span className={`status ${dirty?"dirty":""}`} role="status" aria-live="polite"><i/><span>{!current?(builtin?t("Built-in defaults","内置默认值"):t("No config","未打开配置")):store.editing?t("Preparing edit…","正在准备编辑…"):browsing?t("Theme not saved","主题未保存"):dirty?t("Unsaved","未保存"):t("Saved","已保存")}</span></span>
     <div className="grow"/>
     <div className="tools">
       <button data-guide="open" disabled={busy} onClick={()=>void chooseFile()} title={t("Open configuration","打开配置")}><FolderOpen size={17}/><span className="hide-small">{t("Open","打开")}</span></button>
@@ -314,7 +318,7 @@ function Editor() {
       {store.error&&<div className="notice error" role="alert" style={{display:"flex",justifyContent:"space-between",gap:8}}><span>{store.error}</span><button onClick={()=>store.setError(null)} aria-label={t("Dismiss error","关闭错误")}><X size={16}/></button></div>}
       {builtin&&!current&&<div className="notice">{t("Alacritty uses native built-in defaults. The editor preview is a model; native values are not independently verified. No configuration file has been created.","Alacritty 正使用内置默认值。预览为编辑器模型，原生数值未经独立确认；尚未创建配置文件。")} <button className="outline" onClick={()=>navigate("config")}>{t("Manage Default","管理 Default")}</button></div>}
       {store.loading&&!current?<div role="status">{t("Loading configuration…","正在加载配置…")}</div>
-        :pageProps?<fieldset style={{padding:0,border:0,minWidth:0,margin:0}} disabled={busy||!!(shownConfig?.readOnly&&page!=="config"&&page!=="themes")||!!(auto.dirty&&page!=="themes"&&page!=="colors"&&page!=="config")}><Page key={current?.rootPath??"virtual"} {...pageProps}/></fieldset>
+        :pageProps?<fieldset style={{padding:0,border:0,minWidth:0,margin:0}} disabled={controlsBusy||!!(shownConfig?.readOnly&&page!=="config"&&page!=="themes")||!!(auto.dirty&&page!=="themes"&&page!=="colors"&&page!=="config")}><Page key={`${current?.rootPath??"virtual"}:${store.sessionKey}`} {...pageProps}/></fieldset>
         :<><section className="section"><h1>{builtin?t("Default profile","默认档案"):t("Open Alacritty configuration","打开 Alacritty 配置")}</h1><p>{builtin?t("Browse the built-in values, or explicitly create a native default configuration in Profiles.","可浏览内置默认值，或在档案管理内明确创建配置。"):t("Choose an existing TOML file or create a new one.","选择已有 TOML 配置或创建新配置。")}</p><div className="control"><button className="primary" disabled={busy} onClick={()=>void chooseFile()}><FolderOpen size={16}/>{t("Open","打开")}</button><button className="outline" disabled={busy} onClick={()=>profiles?navigate("config"):void chooseFile(true)}><FilePlus size={16}/>{t("Manage profiles","管理档案")}</button></div></section>
           {page==="config"?<>{doctor}{manager}</>:page==="themes"?auto.panel:null}</>}
     </Shell>

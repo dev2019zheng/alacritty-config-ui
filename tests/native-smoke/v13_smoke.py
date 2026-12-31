@@ -72,6 +72,65 @@ def wait_clean(wd, path=None):
     wait_for(f'clean workspace {path}', ready)
 
 
+def assert_visible_profile(wd, name):
+    # Desktop smoke viewport: short profile labels should actually fit, not
+    # merely exist in a hidden DOM span while the selector shows a chevron.
+    last = None
+    def visible_name():
+        nonlocal last
+        last = wd.read_dom(
+            'const e=document.querySelector("[data-testid=profile-selector] > span");'
+            'if(!e)return null;'
+            'const r=e.getBoundingClientRect(),s=getComputedStyle(e);'
+            'return {text:e.textContent.trim(),width:r.width,height:r.height,'
+            'clientWidth:e.clientWidth,scrollWidth:e.scrollWidth,'
+            'fits:s.visibility!=="hidden"&&s.display!=="none"&&r.width>0&&r.height>0'
+            '&&e.scrollWidth<=e.clientWidth+1&&r.left>=0&&r.right<=innerWidth};',
+            name
+        )
+        return last and last['text'] == name and last['fits']
+    try:
+        wait_for(f'current profile label visibly fits: {name}', visible_name)
+    except TimeoutError as error:
+        raise AssertionError(f'{error}; actual label layout: {last}') from error
+
+
+def font_state(wd):
+    return wd.read_dom(
+        'const e=document.querySelector("input[aria-label=\\"Font size\\"]");'
+        'const slider=document.querySelector("input[aria-label=\\"Font size slider\\"]");'
+        'const save=document.querySelector("[data-guide=save]");'
+        'const status=document.querySelector(".toolbar .status span");'
+        'return {value:e?.value??null, slider:slider?.value??null,'
+        'invalid:e?.getAttribute("aria-invalid")??null, disabled:e?.matches(":disabled")??null,'
+        'focused:document.activeElement===e, selection:[e?.selectionStart??null,e?.selectionEnd??null],'
+        'saveDisabled:save?.disabled??null, status:status?.textContent.trim()??null};'
+    )
+
+
+def edit_font(wd, size, description):
+    # Real user typing with standard WebDriver clear + send keys. Do not use
+    # injected JS to set the value, a slider workaround, delays between digits,
+    # or retry a lost keystroke. Numeric text, parsed model and Save must agree.
+    selector = 'input[aria-label="Font size"]'
+    wait_for('font input enabled', lambda: enabled(wd, selector))
+    try:
+        wd.fill(selector, str(size))
+    except RuntimeError as error:
+        raise AssertionError(f'Native text entry failed for {size}; actual DOM: {font_state(wd)}') from error
+    last = None
+    def ready():
+        nonlocal last
+        last = font_state(wd)
+        return (last['value'] == str(size) and last['slider'] == str(size)
+                and last['invalid'] != 'true' and last['disabled'] is False
+                and last['saveDisabled'] is False and last['status'] == 'Unsaved')
+    try:
+        wait_for(description, ready)
+    except TimeoutError as error:
+        raise AssertionError(f'{error}; intended text and draft={size}; last actual DOM: {last}') from error
+
+
 def assert_hashes(snapshot, message):
     check(hashes([Path(p) for p in snapshot]) == snapshot, message)
 
@@ -123,6 +182,7 @@ def register_profile(wd, name, path):
 
 def profile_workflow(wd, directory, default_root, default_snapshot):
     """Work root selection, draft cancel/discard/save, actual independent root files."""
+    assert_visible_profile(wd, 'Default')
     work = directory / 'work profile'
     work.mkdir()
     work_root = work / 'work.toml'
@@ -158,13 +218,13 @@ def profile_workflow(wd, directory, default_root, default_snapshot):
     assert_hashes(original, 'Rejected alias registration modified original Work files')
     select_profile(wd, work_id)
     wait_clean(wd, work_root)
+    assert_visible_profile(wd, 'Work smoke')
     nav(wd, 'Font')
     font = 'input[aria-label="Font size"]'
     wait_for('Work size loaded independently', lambda: wd.read_dom(
         'return document.querySelector(arguments[0])?.value==="18";', font
     ))
-    wd.fill(font, '19')
-    wait_for('font edit activates Save', wd.save_enabled)
+    edit_font(wd, 19, 'font text/model agree and activate Save')
     select_profile(wd, 'system-default')
     wait_for('dirty Profile switch guard', lambda: wd.editor_state()['dialogOpen'])
     click_text(wd, 'Cancel', dialog=True)
@@ -175,6 +235,7 @@ def profile_workflow(wd, directory, default_root, default_snapshot):
     wait_for('second dirty switch guard', lambda: wd.editor_state()['dialogOpen'])
     click_text(wd, 'Discard', dialog=True)
     wait_clean(wd, default_root)
+    assert_visible_profile(wd, 'Default')
     assert_hashes(original, 'Discard saved Work draft')
     assert_hashes(default_snapshot, 'Discard wrote Default data')
     select_profile(wd, work_id)
@@ -183,8 +244,7 @@ def profile_workflow(wd, directory, default_root, default_snapshot):
     wait_for('discarded draft not persisted', lambda: wd.read_dom(
         'return document.querySelector(arguments[0])?.value==="18";', font
     ))
-    wd.fill(font, '20')
-    wait_for('second font draft', wd.save_enabled)
+    edit_font(wd, 20, 'second font text/model agree and activate Save')
     select_profile(wd, 'system-default')
     wait_for('save before switching', lambda: wd.editor_state()['dialogOpen'])
     click_text(wd, 'Save and continue', dialog=True)
@@ -334,9 +394,7 @@ def profile_launch_workflow(wd, work_id, work_root, inherited, default_root,
     wait_clean(wd, work_root)
     nav(wd, 'Font')
     font = 'input[aria-label="Font size"]'
-    wd.fill(font, '23')
-    wait_for('Work dirty draft distinct from saved disk', lambda:
-             wd.save_enabled() and wd.read_dom('return document.querySelector(arguments[0])?.value==="23";', font))
+    edit_font(wd, 23, 'Work dirty font text/model distinct from saved disk')
     click(wd, '[data-v13-launch]')
     wait_for('dirty launch Cancel/Launch saved/Save and launch guard', lambda: wd.read_dom(
         'return document.querySelector("dialog[open] h2")?.textContent.trim()==="Unsaved changes";'))
@@ -507,8 +565,7 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     select_profile(wd, copy_id)
     wait_clean(wd, copy_root)
     nav(wd, 'Font')
-    wd.fill('input[aria-label="Font size"]', '21')
-    wait_for('clone draft', wd.save_enabled)
+    edit_font(wd, 21, 'clone exact font text/model draft')
     click(wd, '[data-guide="save"]')
     wait_clean(wd, copy_root)
     check(tomllib.loads(copy_root.read_text(encoding='utf-8'))['font']['size'] == 21,
@@ -533,8 +590,7 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     wait_for('shared real source font inherited', lambda: wd.read_dom(
         'return document.querySelector(arguments[0])?.value==="20";', 'input[aria-label="Font size"]'
     ))
-    wd.fill('input[aria-label="Font size"]', '22')
-    wait_for('shared overlay draft', wd.save_enabled)
+    edit_font(wd, 22, 'shared exact font text/model draft')
     click(wd, '[data-guide="save"]')
     wait_clean(wd, shared_root)
     check(tomllib.loads(shared_root.read_text(encoding='utf-8'))['font']['size'] == 22,
@@ -979,8 +1035,7 @@ def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_pa
     probe.wait('actual resumed window Light', root, active, expected['light'])
     assert_root_policy(before_root, file_state(root), True)
     nav(wd, 'Font')
-    wd.fill('input[aria-label="Font size"]', '14')
-    wait_for('actual config draft remains dirty', wd.save_enabled)
+    edit_font(wd, 14, 'automatic-theme actual text/model draft remains dirty')
     paused = file_state(active)
     before_root = file_state(root)
     portal.set_appearance('dark')
