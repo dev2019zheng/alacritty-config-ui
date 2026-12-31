@@ -1,6 +1,6 @@
 # 界面与设计系统
 
-版本：与 PRD v1.3 对齐 · 六页、明暗和 v1.3 新增交互已获批准。v1.3 功能尚未实现、原生验收尚未执行。
+版本：与 PRD v1.3 对齐 · 六页、明暗和 v1.3 新增交互已获批准。v1.3 已进入代码集成，以下为批准的目标合同及当前实现注意事项；原生全量验收尚未执行。
 本设计系统描述统一的应用外壳；Alacritty 终端的用户配色不归外壳 Token 管理。
 
 ## 1. 视觉方向：克制的桌面设置工具
@@ -131,7 +131,7 @@
 | Topbar / Profiles | 当前名、状态和下拉搜索；Default 固定置顶、显示锁定及实际发现来源（或内置默认值），无移除、改名、换绑动作；Manage 在 Configuration；Launch 为次要独立按钮，执行前确认实际配置与命令；列表＋详情（非后台仪表盘） | 未登记的当前配置仍工作；加载/失败/无 shell/未安装均有入口；移除非物理删除 |
 
 ### 8.2 共用数据与事务边界
-建议 DTO 需在 S13 阶段冻结，前后端同一份合同：
+S13 确立共用合同（具体序列化 DTO 以源码为准），前后端同一份合同：
 - `ProfileId UUID`, `RootIdentity(canonical path, filesystem identity when available)`; 清单 schemaVersion、name、description、rootPath、kind(current/external/independent/shared)、launchSettings、lastOpenedAt、autoPolicyRef。保存在应用 data 路径，原 TOML 无 UI 元数据。禁止用字符串路径直接假设同一文件；处理 macOS /var↔/private/var、Windows 大小写及 reparse point、硬链接（不能可靠判定即拒绝管理）。
 - `GraphRevision(rootId, epoch, draftRevision, snapshot hashes)`；每次读、写、诊断、事件带目标。切换后丢弃旧异步结果；每根/规范化真实文件身份存在单一写协调者。重叠的 Profile 文件不能并行写；队列、取消、启动前检查 Save 状态。
 - 所有文件操作先确定归属、权限、语义及路径安全；计划列可读的精确 before/after、完整目标和快照 hash；显式确认、原子暂存、复验、同文件系统 rename、失败清理/恢复；写入后重新读取成功才标 Saved。原有备份恢复保持按 root 隔离。禁止绕符号链接到只读/Nix/store、系统/preset、绝对/相对路径越界、已有输出覆盖、TOCTOU 静默覆盖。
@@ -151,10 +151,12 @@
 `AutoPolicy {rootIdentity, lightSnapshot, darkSnapshot, activePath, enabled, pausedReason?, lastSystemMode?, lastAppliedHash?, allowTray, allowLoginStart}`；稳定路径位于明确可写管理目录，绑定唯一 root。首次显式授权事务仅新增完整 color-only 快照/active 及精确 import，原主题非色内容不迁走。每次完整替换 active，不增量叠加。有效颜色覆盖检查包括 root 自身、其他层、legacy imports、名字重复/跨根共享；若原生结果不可安全表达，拒绝启用并定位 Doctor。原预设永远只读。
 
 系统检测：macOS AppKit effectiveAppearance；Windows 系统应用颜色偏好；Linux XDG Desktop Portal Settings color-scheme 及 change 信号（X11/Wayland 实测后各自确认），不可用/无偏好不猜测。应用 UI 的 data-theme 不可作为信号。状态 Off / Ready / Active / Paused / Error，分别显示系统偏好、期望 slot、磁盘实际、终端确认（仅证据存在）。10 轮切换、去重/防抖、只替换 active；live reload off 解释重启/新窗口，不强设开关；Alacritty IPC 保持只读。现有槽的普通颜色编辑指定 Light/Dark；未活动槽不写 active；Pause 停写，Resume 复验并赶上系统，Disable 需明确恢复原配色或保留当前并解除管理（冲突不覆盖）。
-后台默认关：开启托盘后关闭窗口可保持监听，仅支持平台/可见托盘；登录启动是独立授权且可撤回，使用 Tauri 官方适当能力；真正 Quit、禁用、移除 Profile 和卸载清理应用管理的监听/自启动（不删用户 TOML）。无法支持时禁用理由；不承诺关闭后自动切换。多个启用 Profile 仅各自独占路径可并行；选择另一个不是自动授权或停其他策略。
+后台默认关：开启托盘后关闭窗口可保持监听，仅支持平台/可见托盘；登录启动是独立授权且可撤回。真正 Quit 停止当前进程；仅显式登录授权仍可在下一次登录启动。禁用/取消登记执行应用自有策略清理，不删用户 TOML。卸载/移除程序后的启动项清理仍是 AUTO10 门槛，不得用普通退出代替。无法支持时禁用理由；不承诺关闭后自动切换。多个启用 Profile 仅各自独占路径可并行；选择另一个不是自动授权或停其他策略。
+
+当前代码：固定 Tauri autostart 插件 2.5.1 仅由 macOS LaunchAgent 路径使用，先检查路径可安全表达；Windows 使用带引号且显式所有者的 HKCU Run 项并核对系统 StartupApproved，Linux 使用独占命名、精确内容校验、转义后的 XDG autostart 桌面项（AppImage 指向真实镜像）。这是为避开固定插件底层 auto-launch 0.5 在 Windows/Linux 未转义执行路径的已查明风险；不提权，不修改其他应用启动项。手动删除 AppImage/便携包/DMG、NSIS/MSI/deb 卸载清理均需目标系统实测；当前未获通过证据，建议卸载前先在应用撤销登录启动。官方 NSIS 插件注册项的默认清理不自动涵盖本项目自有键名。
 
 ### 8.5 Profiles 合同
-本地 manifest 原子保存；稳定 UUID 标签与路径分离。保留内置 reserved ID（如 system-default），始终重建逻辑 Default，清单中不能伪造、移除、改名或改写其绑定规则。按目标版本官方优先级与实际环境变量发现默认 TOML/YAML：UNIX XDG/HOME 与 0.16+ /etc fallback，Windows APPDATA；区分实际文件、无配置（原生内置值）、损坏/不可读（明确诊断）。不创建默认文件；显示 Open / 显式创建配置，写入仅经过用户确认、目标可写且能被原生发现；缺文件时不启用自动主题写入，不能冒充实际持久化。Default 可复制为独立 Profile（无文件时从已验证内置基线创建示例/新文件）；原文件与预设不变。初次发现/打开 external 不自动登记；新建、复制及登记均显式动作。名称唯一、路径身份验证，失败不改变当前；manifest 损坏保留原备份、提示恢复；原 Open 仍可用。Rename 不 mv，Remove 不 rm，不杀进程。重定位需要验证 root 及关联策略，失效策略默认暂停；Default 只允许重新探测，不允许任意重定位。检测实际默认路径变化时使旧报告/auto 策略失效；若有未保存草稿保留旧目标并提示冲突，用户确认后重新加载，不能把草稿自动写入新目标。最后编辑对象失效/移除时回到保留的 Default 状态。
+本地 manifest 原子保存；稳定 UUID 标签与路径分离。保留内置 reserved ID（如 system-default），始终重建逻辑 Default，清单中不能伪造、移除、改名或改写其绑定规则。按目标版本官方优先级与实际环境变量发现默认 TOML/YAML：实际原生自动发现仅 `.toml` 后 `.yml`（`.yaml` 可主动交给 Doctor 迁移，不是 Default 自动发现）；UNIX XDG 前缀目录含 XDG_CONFIG_DIRS（默认 /etc/xdg）再非前缀、HOME 与 0.16+ /etc fallback，Windows APPDATA；区分实际文件、无配置（显示已建模内置值子集）、损坏/不可读（明确诊断）。不创建默认文件；显示 Open / 显式创建配置，写入仅经过用户确认、目标可写且能被原生发现；缺文件时不启用自动主题写入，不能冒充实际持久化。Default 可复制为独立 Profile（无文件时显式新建空白配置由 Alacritty 采用实际内置值；编辑器仅表示已建模子集，三版本原生内置值尚未独立核对）；原文件与预设不变。初次发现/打开 external 不自动登记；新建、复制及登记均显式动作。名称唯一、路径身份验证，失败不改变当前；manifest 损坏保留原备份、提示恢复；原 Open 仍可用。Rename 不 mv，Remove 不 rm，不杀进程。重定位需要验证 root 及关联策略，失效策略默认暂停；Default 只允许重新探测，不允许任意重定位。检测实际默认路径变化时使旧报告/auto 策略失效；若有未保存草稿保留旧目标并提示冲突，用户确认后重新加载，不能把草稿自动写入新目标。最后编辑对象失效/移除时回到保留的 Default 状态。
 
 独立复制完整已保存图，重用应用已有 copy_to_user 逻辑但独立完成实际 staged write/register；深拷贝映射每个源一次、保留重复引用顺序和相对路径、未知字段与注释、原件与 preset hash。不允许残留未声明的外部 import、循环/不完整复制。共享模式独立 root 导入只读共享 Base、自有 overlay，只有等价可表达标量/表能改；数组拼接和继承项移除不可伪装为 override，建议独立复制。共享源修改时显示影响并要求重读/冲突处理。
 

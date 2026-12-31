@@ -1,5 +1,11 @@
 mod load;
+pub(crate) mod revision;
 mod save;
+pub use load::resolve_import_path;
+pub use revision::{
+    GraphReference, GraphRevision, GraphSnapshot, ImportStatus, RootIdentity, SourceDocument,
+    content_hash, root_identity,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -72,9 +78,19 @@ pub struct ConfigGraph {
     baseline: EditorConfig,
     saved: EditorConfig,
     protected: BTreeSet<PathBuf>,
+    shared_sources: BTreeSet<PathBuf>,
+    root_identity: RootIdentity,
+    identities: BTreeMap<PathBuf, RootIdentity>,
+    references: Vec<GraphReference>,
+    aliases: BTreeMap<PathBuf, PathBuf>,
+    requested_root: PathBuf,
+    epoch: u64,
+    draft_counter: u64,
 }
 
 struct LoadedGraph {
+    aliases: BTreeMap<PathBuf, PathBuf>,
+    references: Vec<GraphReference>,
     originals: Documents,
     order: Vec<PathBuf>,
     merged: EditorConfig,
@@ -84,14 +100,35 @@ struct LoadedGraph {
 }
 
 fn disk_read(path: &Path) -> Result<Option<String>> {
-    match fs::read_to_string(path) {
+    // Bound reads even if an external file grows after metadata check.
+    use std::io::Read;
+    const MAX_SOURCE_BYTES: u64 = 2 * 1024 * 1024;
+    let result = (|| -> std::io::Result<String> {
+        let file = fs::File::open(path)?;
+        if !file.metadata()?.is_file() {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "not a regular configuration file",
+            ));
+        }
+        let mut raw = String::new();
+        file.take(MAX_SOURCE_BYTES + 1).read_to_string(&mut raw)?;
+        if raw.len() as u64 > MAX_SOURCE_BYTES {
+            return Err(std::io::Error::new(
+                ErrorKind::InvalidData,
+                "configuration file exceeds read limit",
+            ));
+        }
+        Ok(raw)
+    })();
+    match result {
         Ok(text) => Ok(Some(text)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e).with_context(|| format!("failed to read {}", path.display())),
     }
 }
 
-fn normalized(path: &Path) -> Result<PathBuf> {
+pub fn normalized(path: &Path) -> Result<PathBuf> {
     if let Ok(path) = fs::canonicalize(path) {
         return Ok(path);
     }
@@ -139,7 +176,10 @@ fn read_only(path: &Path) -> bool {
         return true;
     }
     #[cfg(unix)]
-    if path.starts_with("/etc/alacritty") {
+    if path.starts_with("/etc/alacritty") || path.starts_with("/nix/store") {
+        return true;
+    }
+    if revision::writable_identity(path).is_err() {
         return true;
     }
     fs::metadata(path).is_ok_and(|meta| {
@@ -225,44 +265,91 @@ fn read_effective(
         return Ok(raw.clone());
     }
     let raw = disk_read(path)?;
+    ensure!(
+        originals.values().flatten().map(String::len).sum::<usize>()
+            + raw.as_ref().map_or(0, String::len)
+            <= 16 * 1024 * 1024,
+        "configuration graph exceeds total read limit"
+    );
     originals.insert(path.to_owned(), raw.clone());
     Ok(raw)
 }
 
-// Recursion uses one shared snapshot, import stack, output order and merged model.
+// Native Alacritty follows at most five import edges per root. Record each
+// reference (not just unique files) in provenance; ignored edges never merge.
+const IMPORT_RECURSION_LIMIT: usize = 5;
 #[allow(clippy::too_many_arguments)]
 fn visit(
     path: &Path,
+    parent: Option<&Path>,
+    depth: usize,
     staged: &Documents,
     originals: &mut Documents,
     order: &mut Vec<PathBuf>,
     stack: &mut BTreeSet<PathBuf>,
     warnings: &mut Vec<String>,
     merged: &mut Toml,
-    is_root: bool,
+    references: &mut Vec<GraphReference>,
+    aliases: &mut BTreeMap<PathBuf, PathBuf>,
 ) -> Result<()> {
+    let is_root = parent.is_none();
+    ensure!(
+        references.len() < 512,
+        "configuration contains too many imports"
+    );
+    let index = references.len();
+    references.push(GraphReference {
+        path: path.to_owned(),
+        parent: parent.map(Path::to_owned),
+        depth,
+        status: ImportStatus::Loaded,
+    });
+    if depth > IMPORT_RECURSION_LIMIT {
+        references[index].status = ImportStatus::DepthLimit;
+        warnings.push(format!(
+            "Import ignored at native recursion limit: {}",
+            path.display()
+        ));
+        return Ok(());
+    }
     ensure!(
         stack.insert(path.to_owned()),
         "cyclic configuration import: {}",
         path.display()
     );
-    ensure!(
-        stack.len() <= 32,
-        "configuration imports exceed depth limit: {}",
-        path.display()
-    );
-    ensure!(order.len() < 512, "configuration contains too many imports");
-    let Some(raw) = read_effective(path, staged, originals)? else {
-        ensure!(!is_root, "configuration not found: {}", path.display());
-        warnings.push(format!("Missing import: {}", path.display()));
-        stack.remove(path);
-        return Ok(());
+    let result = read_effective(path, staged, originals);
+    let raw = match result {
+        Ok(Some(raw)) => raw,
+        Ok(None) => {
+            ensure!(!is_root, "configuration not found: {}", path.display());
+            references[index].status = ImportStatus::Missing;
+            warnings.push(format!("Missing import: {}", path.display()));
+            stack.remove(path);
+            return Ok(());
+        }
+        Err(err) if is_root => return Err(err),
+        Err(_) => {
+            references[index].status = ImportStatus::Unreadable;
+            warnings.push(format!("Unreadable import: {}", path.display()));
+            stack.remove(path);
+            return Ok(());
+        }
     };
-    // Parse for both semantic and editable TOML compatibility before any save.
-    let _edit: DocumentMut = raw
-        .parse()
-        .with_context(|| format!("cannot edit {}", path.display()))?;
-    let mut value = parse(&raw, path)?;
+    // Preserve semantically invalid children as provenance, never merge them.
+    let parsed = (|| -> Result<Toml> {
+        let _editable: DocumentMut = raw.parse().context("invalid editable TOML")?;
+        parse(&raw, path)
+    })();
+    let mut value = match parsed {
+        Ok(value) => value,
+        Err(err) if is_root => return Err(err),
+        Err(_) => {
+            references[index].status = ImportStatus::Invalid;
+            warnings.push(format!("Invalid import TOML: {}", path.display()));
+            stack.remove(path);
+            return Ok(());
+        }
+    };
     normalize_color_aliases(&mut value);
     if value.get("import").is_some() {
         warnings.push(format!(
@@ -275,9 +362,21 @@ fn visit(
     }
     let child_imports = imports(&value)?;
     for import in &child_imports {
-        let child = normalized(&load::resolve_import_path(path, import)?)?;
+        let requested = load::resolve_import_path(path, import)?;
+        let child = normalized(&requested)?;
+        aliases.insert(requested, child.clone());
         visit(
-            &child, staged, originals, order, stack, warnings, merged, false,
+            &child,
+            Some(path),
+            depth + 1,
+            staged,
+            originals,
+            order,
+            stack,
+            warnings,
+            merged,
+            references,
+            aliases,
         )?;
     }
     if !is_root && let Some(general) = value.get_mut("general").and_then(Toml::as_table_mut) {
@@ -326,17 +425,26 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
     let mut originals = snapshots;
     let mut order = Vec::new();
     let mut warnings = Vec::new();
+    let mut references = Vec::new();
+    let mut aliases = BTreeMap::new();
     let mut value = Toml::Table(toml::Table::new());
     visit(
         root,
+        None,
+        0,
         staged,
         &mut originals,
         &mut order,
         &mut BTreeSet::new(),
         &mut warnings,
         &mut value,
-        true,
+        &mut references,
+        &mut aliases,
     )?;
+    ensure!(
+        originals.values().flatten().map(String::len).sum::<usize>() <= 16 * 1024 * 1024,
+        "configuration graph exceeds total read limit"
+    );
     let root_raw = read_effective(root, staged, &mut originals)?.context("root missing")?;
     let direct_imports = imports(&parse(&root_raw, root)?)?;
     let legacy_reload = value.get("live_config_reload").cloned();
@@ -403,6 +511,9 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
     let mut theme_path = None;
     for import in &merged.general.import {
         let path = normalized(&load::resolve_import_path(root, import)?)?;
+        if !order.contains(&path) {
+            continue;
+        }
         if let Some(raw) = read_effective(&path, staged, &mut originals)? {
             let value = parse(&raw, &path)?;
             let has_base = ["scrolling", "cursor", "selection", "keyboard", "mouse"]
@@ -423,6 +534,8 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
         }
     }
     Ok(LoadedGraph {
+        aliases,
+        references,
         originals,
         order,
         merged,
@@ -749,28 +862,42 @@ impl ConfigGraph {
     }
 
     fn from_root(root: &Path) -> Result<Self> {
-        let root_path = normalized(root)?;
+        let requested_root = std::path::absolute(root)?;
+        let root_path = normalized(&requested_root)?;
         let loaded = collect(&root_path, &Documents::new(), Documents::new())?;
         let read_only = read_only(&root_path);
         Ok(Self {
-            root_path,
+            root_path: root_path.clone(),
             base_path: loaded.base_path,
             active_theme_path: loaded.theme_path,
             merged: loaded.merged.clone(),
             baseline: loaded.merged.clone(),
             saved: loaded.merged,
-            originals: loaded.originals,
+            originals: loaded.originals.clone(),
             order: loaded.order,
             staged: Documents::new(),
             read_only,
             warnings: loaded.warnings,
             dirty: false,
             protected: BTreeSet::new(),
+            shared_sources: BTreeSet::new(),
+            root_identity: root_identity(&root_path)?,
+            identities: loaded
+                .originals
+                .keys()
+                .map(|p| Ok((p.clone(), root_identity(p)?)))
+                .collect::<Result<_>>()?,
+            references: loaded.references,
+            aliases: loaded.aliases,
+            requested_root,
+            epoch: revision::next_epoch(),
+            draft_counter: 0,
         })
     }
 
     pub fn create(path: impl AsRef<Path>) -> Result<Self> {
-        let root_path = normalized(path.as_ref())?;
+        let requested_root = std::path::absolute(path.as_ref())?;
+        let root_path = normalized(&requested_root)?;
         ensure!(
             root_path.extension().is_some_and(|value| value == "toml"),
             "choose a TOML file"
@@ -787,24 +914,39 @@ impl ConfigGraph {
         let staged = Documents::from([(root_path.clone(), Some(String::new()))]);
         let loaded = collect(&root_path, &staged, Documents::new())?;
         Ok(Self {
-            root_path,
+            root_path: root_path.clone(),
             base_path: None,
             active_theme_path: None,
             merged: loaded.merged.clone(),
             baseline: loaded.merged.clone(),
             saved: loaded.merged,
-            originals: loaded.originals,
+            originals: loaded.originals.clone(),
             order: loaded.order,
             staged,
             read_only: false,
             warnings: loaded.warnings,
             dirty: true,
             protected: BTreeSet::new(),
+            shared_sources: BTreeSet::new(),
+            root_identity: root_identity(&root_path)?,
+            identities: loaded
+                .originals
+                .keys()
+                .map(|p| Ok((p.clone(), root_identity(p)?)))
+                .collect::<Result<_>>()?,
+            references: loaded.references,
+            aliases: loaded.aliases,
+            requested_root,
+            epoch: revision::next_epoch(),
+            draft_counter: 0,
         })
     }
 
     pub fn reload(&mut self) -> Result<()> {
-        *self = Self::load(&self.root_path)?;
+        let mut next = Self::load(&self.requested_root)?;
+        next.protected = self.protected.clone();
+        next.protect_shared_files(self.shared_sources.iter().cloned())?;
+        *self = next;
         Ok(())
     }
     pub fn save(&mut self) -> Result<()> {
@@ -832,7 +974,25 @@ impl ConfigGraph {
     }
 
     pub fn protect_presets(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
+        self.protect_files(paths);
+    }
+    pub fn protect_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
         self.protected.extend(paths);
+    }
+    pub fn shared_source_paths(&self) -> &BTreeSet<PathBuf> {
+        &self.shared_sources
+    }
+    pub fn protect_shared_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+        let paths = paths.into_iter().collect::<BTreeSet<_>>();
+        ensure!(
+            paths
+                .iter()
+                .all(|p| p != &self.root_path && self.order.contains(p)),
+            "registered shared source is absent from the graph"
+        );
+        self.protected.extend(paths.iter().cloned());
+        self.shared_sources.extend(paths);
+        Ok(())
     }
     fn path_read_only(&self, path: &Path) -> bool {
         read_only(path) || self.protected.contains(path)
@@ -858,6 +1018,17 @@ impl ConfigGraph {
 
     fn refresh(&mut self) -> Result<()> {
         let loaded = collect(&self.root_path, &self.staged, self.originals.clone())?;
+        ensure!(
+            self.shared_sources.iter().all(|p| loaded.order.contains(p)),
+            "shared baseline cannot be removed or rebound; create an independent copy instead"
+        );
+        for path in loaded.originals.keys() {
+            if !self.identities.contains_key(path) {
+                self.identities.insert(path.clone(), root_identity(path)?);
+            }
+        }
+        self.references = loaded.references;
+        self.aliases.extend(loaded.aliases);
         self.originals = loaded.originals;
         self.order = loaded.order;
         self.baseline = loaded.merged;
@@ -937,6 +1108,7 @@ impl ConfigGraph {
             next.merged = merged;
         }
         next.dirty = next.merged != next.saved || !next.staged.is_empty();
+        next.draft_counter = self.draft_counter.wrapping_add(1);
         *self = next;
         Ok(())
     }
@@ -979,6 +1151,7 @@ impl ConfigGraph {
         merged.general.import = next.replace_import(next.base_path.as_deref(), &path)?;
         next.update(merged)?;
         next.base_path = Some(path);
+        next.draft_counter = self.draft_counter.wrapping_add(1);
         *self = next;
         Ok(())
     }
@@ -1064,11 +1237,16 @@ impl ConfigGraph {
         next.merged.general.import = imports;
         next.active_theme_path = Some(path);
         next.dirty = next.merged != next.saved || !next.staged.is_empty();
+        next.draft_counter = self.draft_counter.wrapping_add(1);
         *self = next;
         Ok(())
     }
 
     pub fn copy_to_user(&mut self, path: impl AsRef<Path>) -> Result<()> {
+        ensure!(
+            self.is_complete(),
+            "cannot copy an incomplete configuration graph"
+        );
         let mut next = Self::create(path)?;
         let copy_dir = next.root_dir().join("alacritty-config-ui-imports");
         let mut copies = BTreeMap::<PathBuf, PathBuf>::new();
@@ -1125,6 +1303,7 @@ impl ConfigGraph {
         next.merged = self.merged.clone();
         next.merged.general.import = translated;
         next.dirty = true;
+        next.draft_counter = self.draft_counter.wrapping_add(1);
         *self = next;
         Ok(())
     }

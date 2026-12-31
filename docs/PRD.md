@@ -2,7 +2,7 @@
 
 **版本：** v1.3（2026-12-31 UTC）
 **基线：** 上游 master `b7fd7d3cb593bb32f0f8475f2145edd0cec0bb07` · 已合并 v1.2 重构（历史起点 v0.2.2 / b76cd40）
-**状态：** Approved。产品负责人于 2026-12-31 UTC 确认固定 Default 规则，并于 07:50 UTC 明确批准全部 v1.3 PRD、开始开发。本文件为唯一实施基线；v1.2 已实现并合并，v1.3 新增功能尚未实现或原生验收。见 [交互原型与评审记录](prototype/README.md)。
+**状态：** Approved。产品负责人于 2026-12-31 UTC 确认固定 Default 规则，并于 07:50 UTC 明确批准全部 v1.3 PRD、开始开发。本文件为唯一实施基线；v1.2 已实现并合并，v1.3 新增功能已进入独立代码集成与验证，完整 38 项原生验收尚未完成；实施细节、部分证据与限制以 [交接记录](HANDOFF.md) 和 [验证记录](VERIFICATION.md) 为准。见 [交互原型与评审记录](prototype/README.md)。
 **兼容基准：** Alacritty 0.17.0；0.16.1、0.15.1 回归验证。
 **配套文档：** [版本兼容](COMPATIBILITY.md) · [设计系统](DESIGN_SYSTEM.md) · [功能与验收矩阵](ACCEPTANCE.md) · [实施任务](IMPLEMENTATION_PLAN.md) · [交接记录](HANDOFF.md)
 
@@ -148,7 +148,7 @@
 
 - Driver.js：[Installation](https://driverjs.com/docs/installation) · [Configuration](https://driverjs.com/docs/configuration) · [Theming](https://driverjs.com/docs/theming) · [项目与 MIT 许可证](https://github.com/kamranahmedse/driver.js)。正式实现固定 npm 版本 1.14.0。
 
-## 10. v1.3 配置工作台（Approved；待实现）
+## 10. v1.3 配置工作台（Approved；实施与验收中）
 
 ### 10.1 为什么做
 - **Config Doctor**：导入未生效、配置迁移告警等是真实痛点，[#6996](https://github.com/alacritty/alacritty/issues/6996)（29 条评论）、[#7546](https://github.com/alacritty/alacritty/issues/7546)、[#8781](https://github.com/alacritty/alacritty/issues/8781)。让用户知道正在使用哪个文件、为什么没有生效、如何安全恢复。

@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "test": "node scripts/test-ui-tokens.mjs && node scripts/test-colors-themes.cjs && node tests/f2-settings.cjs && node tests/store-draft.cjs && node tests/runtime-compare.cjs && node docs/prototype/smoke-test.cjs && node tests/ui-preferences.cjs"
+    "test": "node scripts/test-ui-tokens.mjs && node scripts/test-colors-themes.cjs && node tests/f2-settings.cjs && node tests/store-draft.cjs && node tests/runtime-compare.cjs && node docs/prototype/smoke-test.cjs && node tests/ui-preferences.cjs && node tests/v13-store.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

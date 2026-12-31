@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    config_graph::{ConfigGraph, ThemeDocumentConfig},
+    config_graph::{ConfigGraph, GraphRevision, ThemeDocumentConfig},
     config_types::EditorConfig,
     theme_catalog::{ThemeEntry, ThemeSource},
 };
@@ -10,6 +10,7 @@ use crate::{
 #[serde(rename_all = "camelCase")]
 pub struct ConfigStateDto {
     pub merged: EditorConfig,
+    pub revision: GraphRevision,
     pub root_path: String,
     pub base_path: Option<String>,
     pub active_theme_path: Option<String>,
@@ -24,6 +25,7 @@ impl ConfigStateDto {
     pub fn from_graph(graph: &ConfigGraph) -> Self {
         Self {
             merged: graph.merged.clone(),
+            revision: graph.revision(),
             root_path: graph.root_path.to_string_lossy().into_owned(),
             base_path: graph
                 .base_path

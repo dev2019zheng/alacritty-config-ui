@@ -169,7 +169,10 @@ export interface ThemeEntryDto {
 
 export interface FileStatus { exists: boolean; writable: boolean; staged: boolean; }
 
+export interface RootIdentity { canonicalPath: string; fileIdentity: string | null }
+export interface GraphRevision {rootIdentity:RootIdentity;epoch:string;draftRevision:string;snapshotHashes:Record<string,string|null>}
 export interface ConfigStateDto {
+  revision: GraphRevision;
   merged: EditorConfig;
   rootPath: string;
   basePath: string | null;

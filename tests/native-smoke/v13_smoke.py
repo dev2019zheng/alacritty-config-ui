@@ -1,0 +1,875 @@
+"""Targeted v1.3 production Tauri integration coverage (synthetic fixtures only).
+
+All editor actions go through visible WebDriver controls. Never call Tauri invoke
+from injected JavaScript. Portal changes require a dedicated private session bus
+created using the fixture HOME/XDG paths; no existing desktop setting is touched.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import select
+import signal
+import stat
+import shutil
+import subprocess
+import time
+import tomllib
+from pathlib import Path
+
+from linux_smoke import check, digest, hashes, wait_for, stop_process, query_real_runtime
+
+
+def testid(value):
+    return f'[data-testid="{value}"]'
+
+
+def visible(wd, selector):
+    return wd.read_dom(
+        'const e=document.querySelector(arguments[0]);'
+        'if(!e)return false;const s=getComputedStyle(e),r=e.getBoundingClientRect();'
+        'return s.visibility!=="hidden"&&s.display!=="none"&&r.width>0&&r.height>0;', selector
+    )
+
+
+def enabled(wd, selector):
+    return visible(wd, selector) and wd.read_dom(
+        'return !document.querySelector(arguments[0])?.disabled;', selector
+    )
+
+
+def click(wd, selector, description=None):
+    wait_for(description or selector, lambda: enabled(wd, selector))
+    wd.click(selector)
+
+
+def click_text(wd, label, *, dialog=False):
+    prefix = '//dialog[@open]//button' if dialog else '//button'
+    selector = f"{prefix}[normalize-space(.)={json.dumps(label)}]"
+    wait_for(label, lambda: len(wd.elements(selector, 'xpath')) == 1)
+    wd.click(selector, 'xpath')
+
+
+def nav(wd, page):
+    click(wd, f'button.nav[aria-label="{page}"]')
+    wait_for(f'{page} selected', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.getAttribute("aria-current")==="page";',
+        f'button.nav[aria-label="{page}"]'
+    ))
+
+
+def current_path(wd):
+    return wd.read_dom('return document.querySelector(".filepath")?.title ?? null;')
+
+
+def wait_clean(wd, path=None):
+    wait_for(f'clean workspace {path}', lambda: not wd.save_enabled() and
+             not wd.editor_state()['dialogOpen'] and
+             not wd.editor_state()['error'] and
+             (path is None or current_path(wd) == str(path)))
+
+
+def assert_hashes(snapshot, message):
+    check(hashes([Path(p) for p in snapshot]) == snapshot, message)
+
+
+def profile_id(wd, name):
+    # Return the actual generated UUID from a visible matching option. Do not
+    # manufacture IDs or call the native registry from the test.
+    return wd.read_dom(
+        'const e=[...document.querySelectorAll("[data-testid^=profile-option-]")].find('
+        'el=>el.textContent.includes(arguments[0]));'
+        'return e?.getAttribute("data-testid")?.slice("profile-option-".length) ?? null;', name
+    )
+
+
+def open_profile_selector(wd):
+    if not visible(wd, testid('profile-option-system-default')):
+        click(wd, testid('profile-selector'))
+    wait_for('Default pinned in selector', lambda: visible(wd, testid('profile-option-system-default')))
+    check(wd.read_dom(
+        'return document.querySelector("[data-testid^=profile-option-]")?.getAttribute("data-testid")'
+        '==="profile-option-system-default";'
+    ), 'Default is not the first Profile')
+
+
+def select_profile(wd, identifier):
+    open_profile_selector(wd)
+    click(wd, testid(f'profile-option-{identifier}'))
+
+
+def profile_management(wd):
+    nav(wd, 'Configuration')
+    if not visible(wd, testid('profile-register')):
+        open_profile_selector(wd)
+        click(wd, testid('profile-manage'))
+    wait_for('Profiles management', lambda: visible(wd, testid('profile-register')))
+
+
+def register_profile(wd, name, path):
+    profile_management(wd)
+    click(wd, testid('profile-register'))
+    wait_for('register profile dialog', lambda: visible(wd, testid('profile-path')))
+    wd.fill(testid('profile-name'), name)
+    wd.fill(testid('profile-path'), str(path))
+    click(wd, testid('profile-confirm'))
+    wait_for('register dialog closes', lambda: not visible(wd, testid('profile-path')))
+    open_profile_selector(wd)
+    return wait_for('registered Profile appears', lambda: profile_id(wd, name))
+
+
+def profile_workflow(wd, directory, default_root, default_snapshot):
+    """Work root selection, draft cancel/discard/save, actual independent root files."""
+    work = directory / 'work profile'
+    work.mkdir()
+    work_root = work / 'work.toml'
+    inherited = work / 'shared-base.toml'
+    inherited.write_text('# independent test source\n[env]\nCI_PROFILE_SENTINEL="work"\n', encoding='utf-8')
+    work_root.write_text(
+        '# isolated work root\nlive_config_reload = false\n[general]\nimport = ["shared-base.toml"]\nipc_socket = true\n'
+        '[font]\nsize = 18.0\n[window]\ntitle = "Profile Work smoke"\n', encoding='utf-8'
+    )
+    original = hashes([work_root, inherited])
+    work_id = register_profile(wd, 'Work smoke', work_root)
+    check(work_id != 'system-default', 'Cannot create another Default')
+    assert_hashes(original, 'Registration changed existing external Profile files')
+    assert_hashes(default_snapshot, 'Registration wrote unrelated Default data')
+    # Linux actual hard-link alias must not acquire a second independently
+    # writable profile identity. Exercise the visible registration failure.
+    alias = work_root.with_name('alias.toml')
+    alias.hardlink_to(work_root)
+    try:
+        profile_management(wd)
+        click(wd, testid('profile-register'))
+        wd.fill(testid('profile-name'), 'Alias smoke')
+        wd.fill(testid('profile-path'), str(alias))
+        click(wd, testid('profile-confirm'))
+        wait_for('same-inode alias registration refused', lambda: wd.read_dom(
+            'return !!document.querySelector("dialog[open] [role=alert]")?.textContent.trim();'
+        ))
+        click_text(wd, 'Cancel', dialog=True)
+        open_profile_selector(wd)
+        check(profile_id(wd, 'Alias smoke') is None, 'Alias created a second registered Profile')
+    finally:
+        alias.unlink()
+    assert_hashes(original, 'Rejected alias registration modified original Work files')
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    nav(wd, 'Font')
+    font = 'input[aria-label="Font size"]'
+    wait_for('Work size loaded independently', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.value==="18";', font
+    ))
+    wd.fill(font, '19')
+    wait_for('font edit activates Save', wd.save_enabled)
+    select_profile(wd, 'system-default')
+    wait_for('dirty Profile switch guard', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Cancel', dialog=True)
+    wait_for('canceled switch preserves Work draft', lambda: current_path(wd) == str(work_root) and wd.save_enabled())
+    assert_hashes(original, 'Canceled switch wrote Work data')
+    assert_hashes(default_snapshot, 'Canceled switch wrote Default data')
+    select_profile(wd, 'system-default')
+    wait_for('second dirty switch guard', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Discard', dialog=True)
+    wait_clean(wd, default_root)
+    assert_hashes(original, 'Discard saved Work draft')
+    assert_hashes(default_snapshot, 'Discard wrote Default data')
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    nav(wd, 'Font')
+    wait_for('discarded draft not persisted', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.value==="18";', font
+    ))
+    wd.fill(font, '20')
+    wait_for('second font draft', wd.save_enabled)
+    select_profile(wd, 'system-default')
+    wait_for('save before switching', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Save and continue', dialog=True)
+    wait_clean(wd, default_root)
+    check(tomllib.loads(work_root.read_text(encoding='utf-8'))['font']['size'] == 20,
+          'Work save was lost or applied to another root')
+    check(digest(inherited) == original[str(inherited)], 'Owned Work save rewrote inherited env source')
+    assert_hashes(default_snapshot, 'Saving Work touched Default or preset files')
+    print('PASS Profile registration and dirty Cancel/Discard/Save; independent actual root hashes', flush=True)
+    return work_id, work_root, inherited
+
+
+def set_fixture_launch(wd, identifier, sleep, cwd, marker):
+    """Only configure explicit, harmless fixture executable and synthetic env."""
+    profile_management(wd)
+    click(wd, testid(f'profile-settings-{identifier}'))
+    wd.fill(testid('profile-shell'), str(sleep))
+    wd.fill(testid('profile-cwd'), str(cwd))
+    wd.fill(testid('profile-shell-args'), '["60"]')
+    click(wd, testid('profile-env-reveal'))
+    wd.fill(testid('profile-env'), json.dumps({'CI_PROFILE_LAUNCH_MARKER': marker}))
+    click(wd, testid('profile-settings-save'))
+    wait_for('profile launch settings persisted', lambda: not visible(wd, testid('profile-settings-save')))
+
+
+def fixture_process(pid, executable, env, marker):
+    """Identify only a known test process by executable and unique fixture env."""
+    proc = Path(f'/proc/{pid}')
+    if (proc/'exe').resolve(strict=True) != executable.resolve(strict=True):
+        return None
+    process_env = (proc/'environ').read_bytes().split(b'\0')
+    if all(item in process_env for item in (
+        f"XDG_RUNTIME_DIR={env['XDG_RUNTIME_DIR']}".encode(),
+        f"HOME={env['HOME']}".encode(),
+        f'CI_PROFILE_LAUNCH_MARKER={marker}'.encode(),
+    )):
+        return proc
+    return None
+
+
+def confirm_fixture_launch(wd, executable, env, sleep, cwd, marker, expected_title,
+                           expected_font, config_file):
+    """Confirm exact reviewed argv and verify the actual isolated native process.
+
+    config_file=None proves the Default native discovery command contains no
+    configuration override. The runtime title/font must still come from the
+    actual synthetic discovered config, not command-line options.
+    """
+    wait_for('actual launch review', lambda: visible(wd, testid('profile-launch-arguments')))
+    argv = json.loads(wd.read_dom('return document.querySelector(arguments[0]).textContent;', testid('profile-launch-arguments')))
+    expected = ([] if config_file is None else ['--config-file', str(config_file)]) + [
+        '--working-directory', str(cwd), '--command', str(sleep), '60']
+    check(argv == expected, 'Actual launch review does not match exact isolated fixture arguments')
+    check('CI_PROFILE_LAUNCH_MARKER' in wd.text(), 'Review omitted the synthetic environment key')
+    runtime_dir = Path(env['XDG_RUNTIME_DIR'])
+    existing_entries = set(runtime_dir.iterdir())
+    pid = None
+    try:
+        click(wd, testid('profile-launch-confirm'))
+        wait_for('real launch result', lambda: visible(wd, testid('profile-launch-result')))
+        result = wd.read_dom('return document.querySelector(arguments[0]).textContent;', testid('profile-launch-result'))
+        match = re.search(r'PID\s+(\d+)', result)
+        check(match, 'Launch result did not report actual process ID')
+        pid = int(match.group(1))
+        proc = fixture_process(pid, executable, env, marker)
+        check(proc is not None, 'Reported native process does not identify our isolated Alacritty fixture')
+        actual_argv = os.fsdecode((proc/'cmdline').read_bytes()).split('\0')[1:-1]
+        check(actual_argv == argv, 'Launched native process argv differs from explicit review')
+        def exact_child():
+            try:
+                children = set()
+                for entry in (proc/'task').glob('*/children'):
+                    children.update(entry.read_text().split())
+                for child in children:
+                    child_proc = Path('/proc') / child
+                    if ((child_proc/'exe').resolve(strict=True) == sleep
+                            and (child_proc/'cwd').resolve(strict=True) == cwd):
+                        # The only process inspected is our proven synthetic
+                        # sleep child. Assert just fixture keys, never log env.
+                        child_env = (child_proc/'environ').read_bytes().split(b'\0')
+                        if (f'CI_PROFILE_LAUNCH_MARKER={marker}'.encode() in child_env
+                                and f"HOME={env['HOME']}".encode() in child_env):
+                            # Upstream supplies ALACRITTY_SOCKET to its child.
+                            # Use that exact new socket, not an arbitrary IPC
+                            # endpoint found by scanning the user's environment.
+                            item = next((e for e in child_env if e.startswith(b'ALACRITTY_SOCKET=')), None)
+                            if item:
+                                path = Path(os.fsdecode(item.split(b'=', 1)[1]))
+                                if (path.parent.resolve() == runtime_dir.resolve()
+                                        and path not in existing_entries
+                                        and stat.S_ISSOCK(path.stat().st_mode)):
+                                    return path
+            except FileNotFoundError:
+                return False
+            return False
+        socket_path = wait_for('actual harmless child cwd/env and own IPC socket', exact_child, timeout=15)
+        def native_runtime():
+            try:
+                actual = query_real_runtime(executable, socket_path, env)
+                return (actual.get('window', {}).get('title') == expected_title
+                        and actual.get('font', {}).get('size') == expected_font)
+            except (OSError, ValueError, AssertionError, subprocess.TimeoutExpired):
+                return False
+        wait_for('actual launched Alacritty IPC reflects exact isolated config', native_runtime, timeout=30)
+        click_text(wd, 'Close', dialog=True)
+        wait_for('launch review closed', lambda: not visible(wd, testid('profile-launch-result')))
+    finally:
+        if pid is not None:
+            # Never kill a PID based on the UI result alone. Re-identify the
+            # binary AND unique synthetic HOME/runtime/marker immediately before
+            # cleanup. Driver process-group cleanup remains the final fallback.
+            try:
+                if fixture_process(pid, executable, env, marker) is not None:
+                    os.kill(pid, signal.SIGTERM)
+            except (FileNotFoundError, ProcessLookupError):
+                pass
+
+
+def profile_launch_workflow(wd, work_id, work_root, inherited, default_root,
+                            executable, env, default_snapshot):
+    """Launch actual Default and custom saved config while keeping a dirty draft."""
+    work_snapshot = hashes([work_root, inherited])
+    sleep = Path('/bin/sleep').resolve(strict=True)
+    wait_clean(wd, default_root)
+    set_fixture_launch(wd, 'system-default', sleep, default_root.parent, 'default-fixture')
+    assert_hashes(default_snapshot, 'Changing Default launch settings rewrote actual config')
+    # The toolbar activates the current Profile. Default must run with no
+    # --config-file at all and discover the synthetic XDG default itself.
+    click(wd, '[data-v13-launch]')
+    confirm_fixture_launch(wd, executable, env, sleep, default_root.parent,
+                           'default-fixture', 'Native smoke fixture', 13, None)
+    assert_hashes(default_snapshot, 'Default native launch mutated source file')
+    assert_hashes(work_snapshot, 'Default native launch modified independent Work')
+    print('PASS actual Default native discovery without forced --config-file; real IPC/title/font and synthetic child', flush=True)
+
+    set_fixture_launch(wd, work_id, sleep, work_root.parent, 'work-fixture')
+    assert_hashes(work_snapshot, 'Changing Work launch settings rewrote Profile TOML')
+    assert_hashes(default_snapshot, 'Changing Work launch settings rewrote Default')
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    nav(wd, 'Font')
+    font = 'input[aria-label="Font size"]'
+    wd.fill(font, '23')
+    wait_for('Work dirty draft distinct from saved disk', lambda:
+             wd.save_enabled() and wd.read_dom('return document.querySelector(arguments[0])?.value==="23";', font))
+    click(wd, '[data-v13-launch]')
+    wait_for('dirty launch Cancel/Launch saved/Save and launch guard', lambda: wd.read_dom(
+        'return document.querySelector("dialog[open] h2")?.textContent.trim()==="Unsaved changes";'))
+    check('Launch saved' in wd.text() and 'Save and launch' in wd.text(),
+          'Dirty launch guard omitted explicit preservation/save alternatives')
+    click_text(wd, 'Cancel', dialog=True)
+    wait_for('canceled launch keeps Work draft', lambda: not wd.editor_state()['dialogOpen'] and wd.save_enabled())
+    assert_hashes(work_snapshot, 'Canceled launch wrote Work draft')
+
+    click(wd, '[data-v13-launch]')
+    wait_for('second dirty launch guard', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Launch saved', dialog=True)
+    # Disk font is 20; dirty front-end font is 23. Actual launched terminal
+    # must use disk content, while the current editor retains its pending 23.
+    confirm_fixture_launch(wd, executable, env, sleep, work_root.parent,
+                           'work-fixture', 'Profile Work smoke', 20, work_root)
+    wait_for('Launch saved kept dirty Work editor intact', lambda:
+             current_path(wd) == str(work_root) and wd.save_enabled() and
+             wd.read_dom('return document.querySelector(arguments[0])?.value==="23";', font))
+    assert_hashes(work_snapshot, 'Launch saved silently committed/discarded Work draft')
+    assert_hashes(default_snapshot, 'Independent terminal launch changed Default')
+    click(wd, 'button[title="Reload configuration"]')
+    wait_for('clean up only test draft', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Discard', dialog=True)
+    wait_clean(wd, work_root)
+    wait_for('discard returns actual saved font', lambda:
+             wd.read_dom('return document.querySelector(arguments[0])?.value==="20";', font))
+    assert_hashes(work_snapshot, 'Discarding post-launch draft changed Work source files')
+    print('PASS dirty launch cancel and Launch saved; actual independent Work Alacritty uses saved disk, draft preserved until explicit discard', flush=True)
+
+
+def doctor_workflow(wd, work_id, work_root, inherited, default_snapshot):
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    nav(wd, 'Configuration')
+    initial = hashes([work_root, inherited])
+    click(wd, testid('doctor-scan'))
+    wait_for('Doctor completes scan', lambda: visible(wd, testid('doctor-diagnostics')))
+    legacy = '[data-testid="doctor-diagnostic"][data-code="legacyReload"]'
+    if not visible(wd, testid('doctor-fix-preview')):
+        click(wd, legacy + ' > summary')
+    check(work_root.name in wd.text() or str(work_root) in wd.text(),
+          'Doctor failed to identify actual source file')
+    click(wd, testid('doctor-fix-preview'))
+    wait_for('explicit Doctor fix preview', lambda: visible(wd, testid('doctor-fix-apply')))
+    click(wd, testid('doctor-fix-cancel'))
+    wait_for('canceled Doctor plan closes', lambda: not visible(wd, testid('doctor-fix-apply')))
+    check(not wd.save_enabled(), 'Canceled Doctor fix dirtied draft')
+    assert_hashes(initial, 'Doctor scan/preview/cancel modified local files')
+    assert_hashes(default_snapshot, 'Doctor scanned Work but modified Default')
+    click(wd, testid('doctor-fix-preview'))
+    wait_for('second Doctor plan preview', lambda: visible(wd, testid('doctor-fix-apply')))
+    # Synthetic external edit AFTER the plan. It is not authorization for the
+    # old plan to overwrite the file. The user must get a fresh scan/review.
+    with work_root.open('a', encoding='utf-8') as stream:
+        stream.write('# concurrent synthetic external edit\n')
+    changed = hashes([work_root, inherited])
+    # Native revision validation and periodic UI expiry are both intentional
+    # refusal paths. If the poll already invalidated Apply, do not try to bypass
+    # the disabled control; require the explicit expired notice instead.
+    def stale_notice():
+        return wd.read_dom(
+            'const d=document.querySelector("dialog[open]");'
+            'return !!d?.querySelector("[data-testid=doctor-fix-apply]")?.disabled &&'
+            'd.textContent.includes("Report expired. Cancel and recheck.");'
+        )
+    if enabled(wd, testid('doctor-fix-apply')):
+        try:
+            wd.click(testid('doctor-fix-apply'))
+        except RuntimeError:
+            if not stale_notice():
+                raise
+    wait_for('stale plan visibly refused', lambda: stale_notice() or wd.read_dom(
+        'return [...document.querySelectorAll(".doctor [role=alert]")].some(e=>e.textContent.trim()&&e.getBoundingClientRect().height>0);'
+    ))
+    check(not wd.save_enabled(), 'Stale fix plan silently became a savable draft')
+    assert_hashes(changed, 'Stale Doctor plan overwrote external edit')
+    assert_hashes(default_snapshot, 'Stale Work plan wrote another Profile')
+    if visible(wd, testid('doctor-fix-cancel')):
+        click(wd, testid('doctor-fix-cancel'))
+    click(wd, 'button[title="Reload configuration"]')
+    wait_clean(wd, work_root)
+    click(wd, testid('doctor-scan'))
+    wait_for('fresh Doctor scan result', lambda: visible(wd, testid('doctor-diagnostics')))
+    if not visible(wd, testid('doctor-fix-preview')):
+        click(wd, legacy + ' > summary')
+    wait_for('fresh Doctor fix', lambda: enabled(wd, testid('doctor-fix-preview')))
+    click(wd, testid('doctor-fix-preview'))
+    click(wd, testid('doctor-fix-apply'))
+    wait_for('accepted Doctor fix is draft only', wd.save_enabled)
+    assert_hashes(changed, 'Accepting Doctor plan wrote file before explicit Save')
+    click(wd, '[data-guide="save"]')
+    wait_clean(wd, work_root)
+    fixed = tomllib.loads(work_root.read_text(encoding='utf-8'))
+    check('live_config_reload' not in fixed and fixed['general']['live_config_reload'] is False,
+          'Legacy live_config_reload did not actually migrate')
+    check(fixed['font']['size'] == 20 and '# concurrent synthetic external edit' in work_root.read_text(),
+          'Doctor fix lost other config field/comment')
+    check(digest(inherited) == changed[str(inherited)], 'Doctor fix rewrote inherited source')
+    assert_hashes(default_snapshot, 'Doctor Save wrote Default/presets instead of Work')
+    # Real missing import diagnosis after external file edit, without performing
+    # any repair. The synthetic Work root is returned to its valid saved state.
+    prior = work_root.read_bytes()
+    check(b'"shared-base.toml"' in prior or b"'shared-base.toml'" in prior,
+          'Saved Work fixture no longer has original relative import')
+    if b'"shared-base.toml"' in prior:
+        altered = prior.replace(b'"shared-base.toml"', b'"shared-base.toml", "intentionally-missing.toml"', 1)
+    else:
+        altered = prior.replace(b"'shared-base.toml'", b"'shared-base.toml', 'intentionally-missing.toml'", 1)
+    try:
+        work_root.write_bytes(altered)
+        missing = hashes([work_root, inherited])
+        click(wd, 'button[title="Reload configuration"]')
+        wait_clean(wd, work_root)
+        click(wd, testid('doctor-scan'))
+        wait_for('actual missing-import diagnostic', lambda:
+                 visible(wd, '[data-testid="doctor-diagnostic"][data-code="missing"]'))
+        click(wd, '[data-testid="doctor-diagnostic"][data-code="missing"] > summary')
+        check('intentionally-missing.toml' in wd.text(), 'Missing imported pathname not presented')
+        assert_hashes(missing, 'Missing-import scan rewrote fixture')
+        assert_hashes(default_snapshot, 'Missing Work import scan changed Default')
+    finally:
+        work_root.write_bytes(prior)
+        click(wd, 'button[title="Reload configuration"]')
+        wait_clean(wd, work_root)
+    print('PASS Doctor read-only/cancel/stale external edit rejection, draft-only approved fix and explicit actual Save', flush=True)
+
+
+def open_dialog_if_any(wd):
+    return bool(wd.read_dom('return !!document.querySelector("dialog[open]");'))
+
+
+def clone_or_export(wd, action, source_id, destination, name=None):
+    profile_management(wd)
+    click(wd, testid(f'profile-{action}-{source_id}'))
+    if name is not None:
+        wd.fill(testid('profile-name'), name)
+    wd.fill(testid('profile-path'), str(destination))
+    click(wd, testid('profile-confirm'))
+    wait_for(f'{action} actual root', lambda: (destination/'alacritty.toml').is_file())
+    wait_for(f'{action} dialog closed', lambda: not visible(wd, testid('profile-confirm')))
+
+
+def remove_custom(wd, identifier):
+    profile_management(wd)
+    click(wd, testid(f'profile-remove-{identifier}'))
+    click(wd, testid('profile-confirm'))
+    wait_for('custom unregister complete', lambda: not visible(wd, testid(f'profile-remove-{identifier}')))
+
+
+def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_snapshot):
+    work_snapshot = hashes([work_root, inherited])
+    copy_dir = directory/'independent copied profile'
+    clone_or_export(wd, 'duplicate', work_id, copy_dir, 'Clone smoke')
+    copy_root = copy_dir/'alacritty.toml'
+    copy_value = tomllib.loads(copy_root.read_text(encoding='utf-8'))
+    check(copy_value['font']['size'] == 20, 'Deep copy lost actual Work value')
+    imports = copy_value['general']['import']
+    check(len(imports) == 1 and not Path(imports[0]).is_absolute(), 'Duplicate retained external dependency')
+    copy_import = (copy_dir / imports[0]).resolve(strict=True)
+    check(copy_import.is_relative_to(copy_dir) and copy_import != inherited, 'Copied import escapes destination')
+    check(tomllib.loads(copy_import.read_text(encoding='utf-8'))['env']['CI_PROFILE_SENTINEL'] == 'work',
+          'Duplicate did not preserve actual unknown/non-UI environment')
+    assert_hashes(work_snapshot, 'Deep copy changed Work sources')
+    open_profile_selector(wd)
+    copy_id = wait_for('independent clone visible', lambda: profile_id(wd, 'Clone smoke'))
+    select_profile(wd, copy_id)
+    wait_clean(wd, copy_root)
+    nav(wd, 'Font')
+    wd.fill('input[aria-label="Font size"]', '21')
+    wait_for('clone draft', wd.save_enabled)
+    click(wd, '[data-guide="save"]')
+    wait_clean(wd, copy_root)
+    check(tomllib.loads(copy_root.read_text(encoding='utf-8'))['font']['size'] == 21,
+          'Independent copy Save did not change copied root')
+    assert_hashes(work_snapshot, 'Saving duplicate mutated source profile')
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    clone_hashes = hashes([copy_root, copy_import])
+    remove_custom(wd, copy_id)
+    assert_hashes(clone_hashes, 'Unregister removed copied files')
+
+    # A shared-base profile must preserve the actual original source and write
+    # only its own scalar override. It is intentionally different from copying.
+    shared_dir = directory/'shared overlay profile'
+    clone_or_export(wd, 'shared', work_id, shared_dir, 'Shared smoke')
+    shared_root = shared_dir/'alacritty.toml'
+    open_profile_selector(wd)
+    shared_id = wait_for('shared Profile visible', lambda: profile_id(wd, 'Shared smoke'))
+    select_profile(wd, shared_id)
+    wait_clean(wd, shared_root)
+    nav(wd, 'Font')
+    wait_for('shared real source font inherited', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.value==="20";', 'input[aria-label="Font size"]'
+    ))
+    wd.fill('input[aria-label="Font size"]', '22')
+    wait_for('shared overlay draft', wd.save_enabled)
+    click(wd, '[data-guide="save"]')
+    wait_clean(wd, shared_root)
+    check(tomllib.loads(shared_root.read_text(encoding='utf-8'))['font']['size'] == 22,
+          'Shared scalar edit not serialized as owned overlay')
+    assert_hashes(work_snapshot, 'Shared overlay mutated read-only source graph')
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
+    remove_custom(wd, shared_id)
+    assert_hashes(work_snapshot, 'Unregister shared changed original source')
+
+    package = directory/'portable fixture'
+    clone_or_export(wd, 'export', work_id, package)
+    manifest = json.loads((package/'profile.json').read_text(encoding='utf-8'))
+    check(not manifest['launchSettings']['env'], 'Portable default exported launch env keys/values')
+    for file in package.glob('*.toml'):
+        check('env' not in tomllib.loads(file.read_text(encoding='utf-8')),
+              'Portable default retained config env table')
+    package_snapshot = hashes(list(package.glob('*')))
+    profile_management(wd)
+    click(wd, testid('profile-import'))
+    destination = directory/'imported portable fixture'
+    wd.fill(testid('profile-name'), 'Imported smoke')
+    wd.fill(testid('profile-import-source'), str(package))
+    wd.fill(testid('profile-path'), str(destination))
+    click(wd, testid('profile-confirm'))
+    wait_for('portable import creates actual independent root', lambda: (destination/'alacritty.toml').is_file())
+    wait_for('import closes confirmation', lambda: not visible(wd, testid('profile-confirm')))
+    check(current_path(wd) == str(work_root), 'Import unexpectedly activated a different profile')
+    assert_hashes(package_snapshot, 'Import modified portable source package')
+    open_profile_selector(wd)
+    imported_id = wait_for('imported profile registered', lambda: profile_id(wd, 'Imported smoke'))
+    remove_custom(wd, imported_id)
+    assert_hashes(work_snapshot, 'Portable operations changed original Work')
+    assert_hashes(default_snapshot, 'Portable/copy/shared operations changed Default')
+    print('PASS actual deep copy/independent save, shared scalar overlay, portable default env exclusion/import; sources unchanged', flush=True)
+
+
+def default_workflow(wd, work_id, work_root, inherited, default_root, default_snapshot):
+    # Remove a clean custom registration, never its external files. Default is
+    # still present even if every custom profile is unregistered.
+    work_snapshot = hashes([work_root, inherited])
+    select_profile(wd, 'system-default')
+    wait_clean(wd, default_root)
+    profile_management(wd)
+    for control in ('remove', 'rename', 'relocate'):
+        check(not wd.elements(testid(f'profile-{control}-system-default')),
+              f'Default exposed destructive/rename/rebind control: {control}')
+    click(wd, testid(f'profile-remove-{work_id}'))
+    click(wd, testid('profile-confirm'))
+    wait_for('unregister completes', lambda: not visible(wd, testid(f'profile-remove-{work_id}')))
+    assert_hashes(work_snapshot, 'Unregister deleted/modified a user-owned config')
+    assert_hashes(default_snapshot, 'Unregister modified Default or preset files')
+    open_profile_selector(wd)
+    check(not wd.elements(testid(f'profile-option-{work_id}')), 'Unregistered Profile remains in selector')
+    select_profile(wd, 'system-default')
+    wait_clean(wd, default_root)
+    # Remove only the synthetic fixture's original root via rename, leave both
+    # inherited files and presets intact. Select Default again; no auto-create.
+    hidden = default_root.with_name('fixture-original.toml')
+    default_root.rename(hidden)
+    try:
+        select_profile(wd, 'system-default')
+        wait_for('built-in Default state', lambda: visible(wd, testid('profile-default-create')))
+        check(not default_root.exists(), 'Default discovery silently created a config file')
+        check(not wd.save_enabled(), 'No-file Default gave user an invalid Save button')
+        click(wd, testid('profile-default-create'))
+        wait_for('explicit Default creation confirmation', lambda: visible(wd, testid('profile-confirm')))
+        check(not default_root.exists(), 'Opening Default creation review wrote a file')
+        click(wd, testid('profile-confirm'))
+        wait_for('Default creation committed', default_root.is_file)
+        wait_clean(wd, default_root)
+        tomllib.loads(default_root.read_text(encoding='utf-8'))
+        check(digest(hidden) == default_snapshot[str(default_root)], 'Explicit Default creation modified old root')
+        assert_hashes({p: h for p, h in default_snapshot.items() if p != str(default_root)},
+                      'Default create touched original imports or presets')
+    finally:
+        # Temp fixture only; restore the original to keep the baseline test
+        # environment stable even if the assertion above fails.
+        if default_root.exists():
+            default_root.unlink()
+        hidden.rename(default_root)
+    print('PASS Default retained; custom unregister leaves files; virtual Default does not write until explicit create', flush=True)
+
+
+class PrivatePortal:
+    """Real portal provider isolated from host settings, shared with test app."""
+    def __init__(self, env):
+        self.env = env
+        self.process = None
+
+    def start(self):
+        for command in ('dbus-run-session', 'gdbus', 'gsettings'):
+            check(shutil.which(command), f'{command} required for real isolated portal test')
+        self.env.pop('DBUS_SESSION_BUS_ADDRESS', None)
+        self.env.pop('GSETTINGS_BACKEND', None)
+        self.env.pop('DCONF_PROFILE', None)
+        self.env['XDG_CURRENT_DESKTOP'] = 'GNOME'
+        self.env['XDG_SESSION_TYPE'] = 'x11'
+        # Explicit GTK backend in the fixture's own config home; the CI
+        # runner does not have a real GNOME desktop session.
+        portal_config = Path(self.env['XDG_CONFIG_HOME']) / 'xdg-desktop-portal' / 'portals.conf'
+        portal_config.parent.mkdir(parents=True, exist_ok=True)
+        backend_preferences='[preferred]\ndefault=gtk\norg.freedesktop.impl.portal.Settings=gtk\n'
+        portal_config.write_text(backend_preferences, encoding='utf-8')
+        portal_config.with_name('gnome-portals.conf').write_text(backend_preferences, encoding='utf-8')
+        self.process = subprocess.Popen(
+            ['dbus-run-session', '--', 'sh', '-c', 'printf "%s\\n" "$DBUS_SESSION_BUS_ADDRESS"; exec sleep 3600'],
+            env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True,
+        )
+        ready, _, _ = select.select([self.process.stdout], [], [], 10)
+        check(ready, 'Private D-Bus session did not return address')
+        address = self.process.stdout.readline().strip()
+        check(address.startswith('unix:'), 'Private D-Bus address is not a Unix endpoint')
+        self.env['DBUS_SESSION_BUS_ADDRESS'] = address
+        self.set_appearance('dark')
+
+    def close(self):
+        stop_process(self.process)
+
+    def read_appearance(self):
+        result = subprocess.run([
+            'gdbus', 'call', '--session', '--dest', 'org.freedesktop.portal.Desktop',
+            '--object-path', '/org/freedesktop/portal/desktop',
+            '--method', 'org.freedesktop.portal.Settings.Read', 'org.freedesktop.appearance', 'color-scheme',
+        ], env=self.env, capture_output=True, text=True, timeout=12)
+        if result.returncode != 0:
+            return None
+        match = re.search(r'uint32\s+(\d+)', result.stdout)
+        return {'1': 'dark', '2': 'light'}.get(match.group(1)) if match else None
+
+    def set_appearance(self, appearance):
+        check(self.process is not None and self.process.poll() is None,
+              'Refusing settings write without live fixture-private bus')
+        check(appearance in ('light', 'dark'), 'Unknown system theme')
+        result = subprocess.run([
+            'gsettings', 'set', 'org.gnome.desktop.interface', 'color-scheme', f'prefer-{appearance}'
+        ], env=self.env, capture_output=True, text=True, timeout=10)
+        check(result.returncode == 0, f'Fixture desktop scheme could not be set: {result.stderr[:512]}')
+        wait_for(f'real portal reports {appearance}', lambda: self.read_appearance() == appearance, timeout=30)
+
+
+def native_select(wd, selector, value):
+    wait_for(selector, lambda: enabled(wd, selector))
+    check(wd.read_dom(
+        'return [...document.querySelector(arguments[0]).options].some(o=>o.value===arguments[1]);',
+        selector, str(value)
+    ), f'Actual selector {selector} does not contain theme fixture {value}')
+    # W3C WebDriver click on an actual option triggers the native select's real
+    # change event. JavaScript is only used above and below to assert selection.
+    wd.click(f'{selector} option[value={json.dumps(str(value))}]')
+    wait_for(f'{selector} selected', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.value===arguments[1];', selector, str(value)
+    ))
+
+
+def primary_bg(path):
+    return color(tomllib.loads(path.read_text(encoding='utf-8'))['colors']['primary']['background'])
+
+
+def color(value):
+    # Both #RRGGBB and Alacritty's accepted 0xRRGGBB representations mean the
+    # same color. Refuse unknown formats rather than silently dropping assertion.
+    if isinstance(value, dict) and set(value) == {'r', 'g', 'b'}:
+        check(all(type(value[k]) is int and 0 <= value[k] <= 255 for k in ('r', 'g', 'b')),
+              f'Invalid RGB object: {value!r}')
+        return ''.join(f'{value[k]:02x}' for k in ('r', 'g', 'b'))
+    check(isinstance(value, str) and re.fullmatch(r'(?:#|0x)?[0-9a-fA-F]{6}', value),
+          f'Unexpected color representation: {value!r}')
+    return value.lower().lstrip('#').removeprefix('0x')
+
+
+def find_active(root):
+    value = tomllib.loads(root.read_text(encoding='utf-8'))
+    imports = value.get('import', value.get('general', {}).get('import', []))
+    found = [(root.parent / entry).resolve() for entry in imports if Path(entry).name == 'active.toml']
+    return found[0] if len(found) == 1 and found[0].is_file() else None
+
+
+def actual_background(executable, socket_path, env):
+    try:
+        current = query_real_runtime(executable, socket_path, env)
+        return color(current['colors']['primary']['background'])
+    except (AssertionError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+        return None
+
+
+def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_path, env):
+    """AUTO01 always; native portal and real terminal transitions only on private bus."""
+    nav(wd, 'Themes')
+    wait_for('manual color policy shown', lambda: visible(wd, testid('auto-manual')))
+    check(wd.read_dom('return document.querySelector(arguments[0])?.getAttribute("aria-pressed")==="true";',
+                      testid('auto-manual')), 'Automatic terminal colors enabled on first use')
+    check(not wd.save_enabled(), 'Default/manual policy unexpectedly dirtied the workspace')
+    # App appearance is deliberately not Alacritty/system appearance.
+    appearance = 'button[aria-label="Switch to dark appearance"]'
+    if not visible(wd, appearance):
+        appearance = 'button[aria-label="Switch to light appearance"]'
+    click(wd, appearance)
+    check(not wd.save_enabled(), 'App appearance toggle activated terminal Save')
+    assert_hashes(default_snapshot, 'App appearance toggle modified terminal files')
+    click(wd, 'button[aria-label="Switch to dark appearance"],button[aria-label="Switch to light appearance"]')
+    check(not wd.save_enabled(), 'App appearance restore dirtied configuration')
+    assert_hashes(default_snapshot, 'Default manual policy wrote files')
+    print('PASS manual/default automatic theme policy independent of app appearance', flush=True)
+    evidence = ['AUTO01 manual policy, app appearance no-write']
+    if portal is None:
+        # There may be a real portal in an existing local session. Deliberately
+        # do not mutate any settings unless private isolation was established.
+        print('NOT RUN AUTO04/AUTO07 OS transitions: --require-system-appearance not supplied', flush=True)
+        return evidence
+
+    original_root_text = root.read_text(encoding='utf-8')
+    original_root = tomllib.loads(original_root_text)
+    wait_for('app reports real private portal Dark', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.textContent.trim()==="Dark";',
+        testid('auto-system-status')
+    ))
+    light = app.parent / 'themes' / 'github_light.toml'
+    dark = app.parent / 'themes' / 'tokyo_night.toml'
+    check(light.is_file() and dark.is_file(), 'Two pinned actual preset fixtures required')
+    expected = {'light': primary_bg(light), 'dark': primary_bg(dark)}
+    check(expected['light'] != expected['dark'], 'Chosen themes have indistinguishable background')
+    click(wd, testid('auto-follow'))
+    native_select(wd, testid('auto-light'), light)
+    native_select(wd, testid('auto-dark'), dark)
+    wait_for('two-slot draft enables Save', wd.save_enabled)
+    assert_hashes(default_snapshot, 'Selecting auto slots wrote actual files before Save')
+    click(wd, '[data-guide="save"]')
+    wait_for('first auto authorization review', lambda: visible(wd, testid('auto-confirm')))
+    assert_hashes(default_snapshot, 'Auto plan creation wrote actual files')
+    click(wd, testid('auto-cancel'))
+    wait_for('auto plan canceled', lambda: not visible(wd, testid('auto-confirm')))
+    assert_hashes(default_snapshot, 'Canceling auto plan wrote actual files')
+    wait_for('auto slot draft retained after review cancellation', wd.save_enabled)
+    click(wd, '[data-guide="save"]')
+    click(wd, testid('auto-confirm'))
+    active = wait_for('real managed active file imported', lambda: find_active(root))
+    wait_clean(wd, root)
+    other_snapshot = {p: h for p, h in default_snapshot.items() if p != str(root)}
+    assert_hashes(other_snapshot, 'Auto enable modified original preset/import files')
+    # Real system signal was set dark before the app booted. Verify both the
+    # effective on-disk managed import and existing running Alacritty window.
+    root_enabled = digest(root)
+    wait_for('initial OS dark color written', lambda: primary_bg(active) == expected['dark'])
+    wait_for('actual Alacritty live dark background', lambda:
+             actual_background(executable, socket_path, env) == expected['dark'], timeout=30)
+    for index in range(10):
+        mode = 'light' if index % 2 == 0 else 'dark'
+        portal.set_appearance(mode)
+        wait_for(f'actual managed active {mode} {index+1}/10', lambda:
+                 primary_bg(active) == expected[mode], timeout=30)
+        wait_for(f'actual Alacritty terminal {mode} {index+1}/10', lambda:
+                 actual_background(executable, socket_path, env) == expected[mode], timeout=30)
+        check(digest(root) == root_enabled, 'OS event rewrote root rather than only managed active')
+        assert_hashes(other_snapshot, f'OS event {index+1}/10 changed original preset/import files')
+    # Real same-value system setting must not trigger any periodic rewrite. Do
+    # not claim a duplicate signal was emitted by the portal, merely no rewrite.
+    before = (digest(active), active.stat().st_mtime_ns)
+    portal.set_appearance('dark')
+    time.sleep(2)
+    check((digest(active), active.stat().st_mtime_ns) == before,
+          'Idle identical OS appearance rewrote managed active')
+    evidence.append('AUTO02/03 explicit review, actual active import and original hashes')
+    evidence.append('AUTO04 ten actual private portal transitions, real Alacritty runtime IPC target')
+    print('PASS 10 real system portal transitions and existing actual terminal color; only active file changes', flush=True)
+
+    # Saving a non-active slot is a real transaction but must not rewrite the
+    # active (dark) import. The next actual OS light event uses the new palette.
+    alternate = app.parent/'themes'/'solarized_light.toml'
+    alternate_bg = primary_bg(alternate)
+    check(alternate_bg != expected['light'], 'Alternate non-active test palette not distinct')
+    before = (digest(active), active.stat().st_mtime_ns)
+    native_select(wd, testid('auto-light'), alternate)
+    wait_for('non-active slot draft available', wd.save_enabled)
+    click(wd, '[data-guide="save"]')
+    click(wd, testid('auto-confirm'))
+    wait_clean(wd, root)
+    check((digest(active), active.stat().st_mtime_ns) == before,
+          'Saving a non-active palette rewrote managed active file')
+    check(digest(root) == root_enabled, 'Saving a non-active palette rewrote root')
+    assert_hashes(other_snapshot, 'Saving a non-active palette touched original/preset files')
+    expected['light'] = alternate_bg
+    click(wd, testid('auto-pause'))
+    paused = digest(active)
+    portal.set_appearance('light')
+    time.sleep(2)
+    check(digest(active) == paused, 'Paused policy wrote managed active')
+    click(wd, testid('auto-resume'))
+    wait_for('resume applies latest actual system signal', lambda: primary_bg(active) == expected['light'])
+    nav(wd, 'Font')
+    wd.fill('input[aria-label="Font size"]', '14')
+    wait_for('actual config draft remains dirty', wd.save_enabled)
+    paused = digest(active)
+    portal.set_appearance('dark')
+    time.sleep(2)
+    check(digest(active) == paused, 'OS event wrote while local editor draft was dirty')
+    check(wd.save_enabled(), 'OS event discarded pending editor draft')
+    click(wd, 'button[title="Reload configuration"]')
+    wait_for('dirty reload guard', lambda: wd.editor_state()['dialogOpen'])
+    click_text(wd, 'Discard', dialog=True)
+    wait_clean(wd, root)
+    wait_for('discard/resume applies latest system event', lambda: primary_bg(active) == expected['dark'])
+    check(digest(root) == root_enabled, 'Dirty edit/discard rewrote root')
+    assert_hashes(other_snapshot, 'Dirty/resume touched original import or preset')
+    evidence.append('AUTO07 dirty/pause and discard applies latest pending OS event')
+    nav(wd, 'Themes')
+    click(wd, testid('auto-manual'))
+    click(wd, testid('auto-restore'))
+    wait_for('disable review Save available', wd.save_enabled)
+    click(wd, '[data-guide="save"]')
+    click(wd, testid('auto-confirm'))
+    wait_clean(wd, root)
+    check(find_active(root) is None, 'Disabling/restoring did not remove managed import')
+    # The root's managed import was intentionally edited; TOML formatting of
+    # that item may change. Compare the exact original ordered import values
+    # and all other semantic fields/comments, and the original source hashes.
+    restored = root.read_text(encoding='utf-8')
+    check(tomllib.loads(restored) == original_root and '# CI-only isolated root comment' in restored,
+          'Restore-original lost original import order or non-target fields/comment')
+    assert_hashes(other_snapshot, 'Restore-original wrote original import/preset files')
+    default_snapshot[str(root)] = digest(root)
+    old_hash = digest(root)
+    disabled_active = digest(active) if active.is_file() else None
+    portal.set_appearance('light')
+    time.sleep(2)
+    check(digest(root) == old_hash, 'Disabled policy still writes root on OS event')
+    if disabled_active is not None:
+        check(digest(active) == disabled_active, 'Disabled policy still rewrites managed file')
+    assert_hashes(default_snapshot, 'Disabled policy modified original files')
+    evidence.append('AUTO09 disable restore-original and stopped policy')
+    return evidence
+
+
+def run_v13(wd, directory, root, saved_hashes, app, portal, executable, socket_path, env):
+    evidence = auto_workflow(wd, root, saved_hashes, app, portal, executable, socket_path, env)
+    work_id, work_root, inherited = profile_workflow(wd, directory, root, saved_hashes)
+    profile_launch_workflow(wd, work_id, work_root, inherited, root, executable, env, saved_hashes)
+    doctor_workflow(wd, work_id, work_root, inherited, saved_hashes)
+    profile_copy_workflow(wd, work_id, work_root, inherited, directory, saved_hashes)
+    default_workflow(wd, work_id, work_root, inherited, root, saved_hashes)
+    evidence += [
+        'PRF01/02/05 actual Default/protected registration and explicit create; custom unregister non-destructive',
+        'PRF06/07 actual dirty switch Cancel/Discard/Save and scope-isolated hash checks',
+        'PRF08/09/10 actual Default and Work native launch, exact actual/reviewed argv, IPC/cwd/env and dirty Launch saved',
+        'PRF03/04/11 actual deep copy, independent scalar save, shared overlay and portable default env exclusion/import',
+        'DC07/08 read-only scan, plan cancel, external stale plan refusal, draft-only fix + explicit Save',
+    ]
+    return evidence

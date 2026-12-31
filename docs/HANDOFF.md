@@ -1,14 +1,16 @@
 # 开发交接与当前状态
 
 最后更新：2026-12-31 UTC · 上游实现基线 b7fd7d3；历史起点 v0.2.2（b76cd40）
-当前状态：**PRD v1.2 已批准并实现，PR #2 已合并上游（b7fd7d3）且滚动预发布成功；完整 85 项原生验收仍有缺口。v1.3 三项新功能 Approved，产品负责人于 07:50 UTC 明确批准全部 PRD 并开始开发；此文档提交仅冻结规范，新生产功能仍未开始。**
+当前状态：**PRD v1.2 已实现合并上游（b7fd7d3）且滚动预发布成功；完整 85 项原生验收仍有缺口。v1.3 Approved，D13 文档 PR #3 远端 head dc19b47 已就绪、待维护者合并；三项功能在独立集成分支开发与验证中。未合并/发布 v1.3；38 项新增完整验收仍 Not run。**
 
 ## 当前可执行交接（优先于下方历史记录）
 
 - [PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 最终 head 392e97b，两项 CI 全绿；[常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257790)，[原生 Linux GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/job/163746863761)；真实五步引导、主题选择直接 Save、复制/保存/重载、混合导入和预设哈希、Alacritty 0.17 全局 IPC / 字号差异、文件未变证据已获。
 - 上游合并 b7fd7d3 与测试 head tree 无差异；[master CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406496) 与[发布](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500)成功。滚动包 [master-latest](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest)；版本字符串仍 0.2.2，macOS DMG 未签名、仅 arm64（[打包日志](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500/job/163757964470)）。不能视为所有真机项完成。
 - 后续验证保留 macOS/Windows GUI、Wayland、单窗口 IPC、真实终端行为、重启/偏好、独立窗口、无障碍、窄窗、离线、签名等未验收行，见 [VERIFICATION.md](VERIFICATION.md)。
-- v1.3 已晋升活跃 [PRD](PRD.md)、[技术合同](DESIGN_SYSTEM.md)、[验收矩阵](ACCEPTANCE.md)、[任务拆解](IMPLEMENTATION_PLAN.md)、[交互原型](prototype/v1.3.html)。Default 固定置顶、不可移除/改名/任意换绑；缺配置时显示内置默认值，仅明确确认才创建文件。新增 38 项全部 Not run，保留既有 85 项状态。**下次第一步：S13 共用合同与真实图 fixture，确认 D13 文档 PR #3 head 后作为实现基线；并行任务须按冻结接口，维护者合并，禁止直接推 master。**
+- v1.3 活跃 [PRD](PRD.md)、[技术合同](DESIGN_SYSTEM.md)、[验收矩阵](ACCEPTANCE.md)、[任务拆解](IMPLEMENTATION_PLAN.md)、[交互原型](prototype/v1.3.html)。[独立文档 PR #3](https://github.com/dev2019zheng/alacritty-config-ui/pull/3) 远端 head `dc19b47de86938575030ddaf5ba2a34058e268bb`，产品负责人已确认全部规范；此代码分支以该提交为依赖，未直接推 upstream master。
+- 当前集成源码测试点 `f18492a`（本地；远端功能分支 `feat/v13-workspace` 的 Draft 代码 PR 以实际 HEAD 与树校验为准）；S13、Doctor、Profiles、Auto 与 UI 已接入，阶段/提交及分项证据见 [VERIFICATION](VERIFICATION.md)。固定 Default 不可移除/改名/任意换绑，最近打开的自定义 Profile 最多保存五项；原生自动发现 .toml/.yml；无文件时仅显示已建模内置子集、明确创建后才写。其他平台实际默认值/真实启动仍待验证。
+- **下次第一步（X13/V13）：** 检查远端 Draft PR head、CI 运行与失败日志，继续修复及实机验收。真实 Tauri 编译/链接、73 个本地原生测试、49 个核心测试（174/174 主题）、三个版本迁移/探测、前端八组及严格 Clippy 已通过；本地明确排除 AF_UNIX socket 测试，不能当作 GUI/IPC 证据。详见 VERIFICATION。当前云/Linux DEB 运行库已实际链接，Xvfb 实测无法建立 socket，不能视为本地 GUI 通过；macOS/Windows GUI、Wayland、登录启动和卸载实机待验收。原 85 ID 不改变已有部分证据和完整状态；新增 38 ID 为 Not run。维护者批准前不合并或发布。
 - 下面的旧轮次状态属于历史证据，不是当前 PR 合并或 CI 状态。
 
 ## v1.2 历史交接

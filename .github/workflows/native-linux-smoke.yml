@@ -43,7 +43,8 @@ jobs:
             librsvg2-dev libfontconfig1-dev libfreetype6-dev libx11-dev libxcb1-dev \
             libxkbcommon-dev libxkbcommon-x11-0 libxkbcommon-x11-dev \
             libxi-dev libxrandr-dev libxcursor-dev libgl-dev libglx-dev \
-            libegl-dev libgl1-mesa-dri webkit2gtk-driver xvfb xauth dbus-x11
+            libegl-dev libgl1-mesa-dri webkit2gtk-driver xvfb xauth dbus-x11 \
+            xdg-desktop-portal xdg-desktop-portal-gtk gsettings-desktop-schemas dconf-gsettings-backend libglib2.0-bin
           # Alacritty's xkbcommon-dl loads this at runtime; ldd alone won't detect it.
           python3 -c "import ctypes; ctypes.CDLL('libxkbcommon-x11.so'); ctypes.CDLL('libxkbcommon-x11.so.0')"
       - name: Install frontend dependencies
@@ -71,7 +72,7 @@ jobs:
             python3 tests/native-smoke/linux_smoke.py \
               --app "$RUNNER_TEMP/alacritty-ui-smoke-app/alacritty-config-ui" \
               --alacritty "$(command -v alacritty)" \
-              --artifacts native-smoke-artifacts
+              --artifacts native-smoke-artifacts --require-system-appearance
       - name: Upload native smoke diagnostics
         if: always()
         uses: actions/upload-artifact@v4

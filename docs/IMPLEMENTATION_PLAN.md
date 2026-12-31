@@ -1,21 +1,21 @@
 # 实施计划与任务拆解
 
-状态：PRD v1.3 Approved；D13 已冻结规范（本次独立文档 PR），S13 及其后各任务 Not started。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
+状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端 head dc19b47，待维护者合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 继续验证，38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
 
 ## 当前 v1.3 阶段与任务
 
 | Task | 依赖 | 交付 | 关联验收 | 状态 |
 |---|---|---|---|---|
-| D13 | 用户批准 | 范围/UX/验收/版本协议冻结、审批记录与独立 docs PR #3（待维护者合并） | all | Done |
-| S13 | D13 | 共用 GraphRevision、路径身份、只读 provenance、单写者/事务与隔离 fixture、native recursion=5 修复、备份/错误 DTO | DC02–08, AUTO03/06–08, PRF02–07/12–13 | Not started |
-| DC-B | S13 | 版本化 schema、源码跨度、静态诊断/覆盖、迁移安全暂存/真实 CLI 与 diff、限额/隐私 | DC01–10/12 | Not started |
-| PF-B | S13 | manifest、固定 Default/原生发现及无配置显式创建、注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | Not started |
-| AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup | AUTO01–11 | Not started |
-| UI-D | S13 DTO + DC-B | Doctor summary/detail/filters/fix preview/migration | DC01/07/09–11 | Not started |
-| UI-P | S13 DTO + PF-B | Profile selector/manage/dirty/launch/portability, 六页共用状态 | PRF01–14 | Not started |
-| UI-A | S13 DTO + AT-B | Themes 设置、双槽预览、状态、暂停恢复、关闭确认 | AUTO01–12 | Not started |
-| X13 | 上述六项 | 集成、队列/保护/权限回归、三模块交叉测试 | DC08, AUTO07–08/12, PRF06/12–14 | Not started |
-| V13 | X13 | 三版本/三平台原生与真实 UI、OS 自动切换、签名/卸载、旧 85 项逐条回归 | 123 | Not started |
+| D13 | 用户批准 | 范围/UX/验收/版本协议冻结、审批记录与独立 docs PR #3（远端 dc19b47，待维护者合并） | all | Done |
+| S13 | D13 | 共用 GraphRevision、路径身份、只读 provenance、单写者/事务与隔离 fixture、native recursion=5 修复、备份/错误 DTO | DC02–08, AUTO03/06–08, PRF02–07/12–13 | Done（共用合同、fixture 和写入保护；全量验收另计） |
+| DC-B | S13 | 版本化 schema、源码跨度、静态诊断/覆盖、迁移安全暂存/真实 CLI 与 diff、限额/隐私 | DC01–10/12 | In progress |
+| PF-B | S13 | manifest、固定 Default/原生发现及无配置显式创建、注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | In progress |
+| AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup | AUTO01–11 | In progress |
+| UI-D | S13 DTO + DC-B | Doctor summary/detail/filters/fix preview/migration | DC01/07/09–11 | In progress |
+| UI-P | S13 DTO + PF-B | Profile selector/manage/dirty/launch/portability, 六页共用状态 | PRF01–14 | In progress |
+| UI-A | S13 DTO + AT-B | Themes 设置、双槽预览、状态、暂停恢复、关闭确认 | AUTO01–12 | In progress |
+| X13 | 上述六项 | 集成、队列/保护/权限回归、三模块交叉测试 | DC08, AUTO07–08/12, PRF06/12–14 | In progress |
+| V13 | X13 | 三版本/三平台原生与真实 UI、OS 自动切换、签名/卸载、旧 85 项逐条回归 | 123 | In progress |
 
 ### 并行规则
 - D13 批准前只允许原型、文档和只读调研。S13 首先定义合同/fixtures，保护公共 store、config_graph、App/toolbar，避免并行重写。
@@ -24,7 +24,7 @@
 - 集成验收前避免直接 master 更新；master push 会发布 rolling prerelease。验证完整后由维护者确认是否批准稳定发布。
 
 ### 下次第一步
-检查 PR #3 文档提交与上游基线，开始 S13 合同与真实 fixture 评审，冻结 DTO 和文件归属合同后再并行各后端及 UI。无需重复询问已批准的产品范围。
+本地集成源码 f18492a 已完成真实 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归；下一步复核独立代码 Draft PR 的常规 CI 与真实 Linux 原生 GUI/XDG Settings portal/Alacritty IPC，修复实测发现的问题再逐项记录。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
 
 
 ## v1.2 历史阶段与任务（保留追溯）

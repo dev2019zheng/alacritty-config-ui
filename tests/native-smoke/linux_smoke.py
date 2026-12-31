@@ -469,9 +469,16 @@ def run(args):
         while native_port == port:
             native_port = free_port()
         wd = WebDriver(port)
-        driver = terminal = None
+        driver = terminal = portal = None
         with (artifacts / "tauri-driver.log").open("wb") as driver_log, (artifacts / "alacritty.log").open("wb") as terminal_log:
             try:
+                if args.require_system_appearance:
+                    # Isolate dconf/portal activation in a new bus created with
+                    # the synthetic HOME/XDG environment. Never write the
+                    # invoking user's desktop settings, even locally.
+                    from v13_smoke import PrivatePortal
+                    portal = PrivatePortal(env)
+                    portal.start()
                 driver = subprocess.Popen(
                     [driver_binary, "--port", str(port), "--native-port", str(native_port),
                      "--native-driver", native_driver],
@@ -489,10 +496,18 @@ def run(args):
                     start_new_session=True,
                 )
                 runtime_smoke(wd, executable, socket_path, env, root, saved_hashes, terminal, artifacts)
+                scope = ["visible first-run invitation and labeled Help",
+                         "optional five-step guide", "native theme preview/copy/save/reload",
+                         "real read-only global IPC"]
+                if not args.baseline_only:
+                    from v13_smoke import run_v13
+                    scope += run_v13(wd, directory, root, saved_hashes, app, portal,
+                                     executable, socket_path, env)
                 (artifacts / "result.json").write_text(json.dumps({
                     "result": "pass", "fixture": "synthetic", "preset": THEME_FILENAME,
                     "custom": custom.name, "alacritty": "0.17.0",
-                    "scope": ["visible first-run invitation and labeled Help", "optional five-step guide", "native theme preview/copy/save/reload", "real read-only global IPC"]
+                    "scope": scope,
+                    "systemAppearanceTransitions": "tested on real private portal" if portal else "not run",
                 }, indent=2), encoding="utf-8")
             except BaseException:
                 (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
@@ -502,6 +517,8 @@ def run(args):
                 wd.close()
                 stop_process(terminal)
                 stop_process(driver)
+                if portal is not None:
+                    portal.close()
 
 
 if __name__ == "__main__":
@@ -509,4 +526,10 @@ if __name__ == "__main__":
     p.add_argument("--app", required=True, type=Path, help="Actual production Tauri binary, with adjacent themes")
     p.add_argument("--alacritty", required=True, type=Path, help="Actual Alacritty 0.17.0 executable")
     p.add_argument("--artifacts", required=True, type=Path)
-    run(p.parse_args())
+    p.add_argument("--baseline-only", action="store_true", help="Run only the original v1.2 GUI and IPC smoke")
+    p.add_argument("--require-system-appearance", action="store_true",
+                   help="Require real XDG desktop portal using an isolated fixture bus; fail if unavailable")
+    args = p.parse_args()
+    if args.baseline_only and args.require_system_appearance:
+        p.error("--baseline-only and --require-system-appearance are mutually exclusive")
+    run(args)

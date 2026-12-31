@@ -6,7 +6,7 @@ A standalone desktop configuration editor for Alacritty. It visualizes supported
 
 The stable release baseline is v0.2.2. The v1.2 redesign was merged and is available as a rolling prerelease (master-latest) in **Tauri 2 + Rust / React + TypeScript + Vite**. It has six pages (Themes, Colors, Window, Font, Terminal, Configuration), light and dark application appearance, English and Simplified Chinese, optional five-step Driver.js onboarding and a shared live terminal appearance preview. The rolling prerelease is not a stable release; see [handoff and current verification](docs/HANDOFF.md) for the actual status.
 
-The [approved v1.3 PRD](docs/PRD.md) adds Config Doctor, automatic terminal light/dark themes, and Profiles with a permanent Default entry. These additions are not yet implemented or verified; the documentation freezes the approved scope, not a release announcement.
+The [approved v1.3 PRD](docs/PRD.md) adds Config Doctor, automatic terminal light/dark themes, and Profiles with a permanent Default entry. The development branch now integrates the three features. Local core fixtures and frontend checks provide partial evidence; all 38 new full acceptance items remain Not run until their required native scenarios are exercised. This is not a release announcement.
 
 - [Download releases](https://github.com/dev2019zheng/alacritty-config-ui/releases)
 - [Project documentation and development handoff](docs/README.md)
@@ -20,6 +20,9 @@ The redesigned configuration model and editor include:
 - Four actual font faces, size, box-drawing and offsets; window padding, opacity, decoration, blur, title, startup dimensions/mode/level and resize increments.
 - Primary, normal/bright/dim ANSI, cursor/selection/Vi/search colors and transparent background options.
 - Native theme catalog, version/platform capability detection, font-kit family/style discovery and read-only IPC comparison on supported Unix versions.
+- On the v1.3 development branch: Config Doctor reads and diagnoses imports, stages a narrowly reviewed repair, and prepares isolated YAML migration with a real Alacritty CLI. Static diagnostics are limited to the implemented rules, not a comprehensive schema validator.
+- On the v1.3 development branch: automatic terminal colors follow an actual supported OS appearance signal, using separately saved Light/Dark snapshots and an exclusively managed active file. If the Linux XDG Settings portal is missing or has no preference, the feature does not guess. Startup/tray are separate opt-ins; disable login startup before removing a portable installer or manually deleting the app.
+- On the v1.3 development branch: Profiles provide an undeletable Default entry, independent or shared configurations, explicit launch and portable directory import/export. Default discovers native `.toml` then `.yml`; without a file it displays the editor's modeled default subset and does not create a configuration until explicitly confirmed. Native built-in values and all cross-platform launch cases still require validation. Environment values are excluded from portable export by default; review other possible secrets before sharing.
 
 Theme selection previews without disk writes. Apply stages a change; explicit Save writes, and Save from a selected theme applies and saves in one action (preset copies require confirmation). Unedited TOML fields and imports should be preserved; backups and conflict checks run before actual saves. The embedded and detached preview simulate appearance, not a running Alacritty process. Compatibility targets 0.17.0, 0.16.1 and 0.15.1; actual native and platform verification remains in progress.
 
@@ -78,7 +81,7 @@ With an actual Alacritty binary, the optional parser smoke test creates a tempor
 cargo run --locked --manifest-path tests/native-core/Cargo.toml --example check_alacritty_parser -- /path/to/alacritty
 ```
 
-This is not a substitute for the full application test. For behavior changes also test through the Tauri app and a temporary Alacritty configuration. [Linux native smoke test](tests/native-smoke/README.md) uses the dedicated PR CI workflow to exercise the actual Tauri production binary, theme save/reload and a real isolated 0.17 IPC process; it is separate from publishing. See [acceptance matrix](docs/ACCEPTANCE.md); the matrix describes the approved target; check actual completed tests and blockers in the handoff. The browser-only development build is explicitly labeled and provides no real filesystem or native IPC writes. A production build outside Tauri does not fall back to simulated save.
+This is not a substitute for the full application test. For behavior changes also test through the Tauri app and a temporary Alacritty configuration. [Linux native smoke test](tests/native-smoke/README.md) uses the dedicated PR CI workflow to exercise the actual Tauri production binary, theme save/reload and a real isolated 0.17 IPC process, v1.3 profile/Doctor operations and real XDG Settings portal color changes. The workflow is separate from publishing; its existence does not mean a run passed. See [acceptance matrix](docs/ACCEPTANCE.md); the matrix describes the approved target; check actual completed tests and blockers in the handoff. The browser-only development build is explicitly labeled and provides no real filesystem or native IPC writes. A production build outside Tauri does not fall back to simulated save.
 
 ## Packaging and release
 
@@ -88,7 +91,7 @@ The versioned release workflow (v*.*.* tag) verifies the project and publishes:
 - Linux: AppImage, deb and portable tar.gz.
 - Each artifact has a SHA256 checksum.
 
-Pull requests and pushes to master run CI; platform package smoke checks run in parallel after verification. The separate rolling master workflow publishes its prerelease artifacts. Inspect the current workflow definitions for the exact behavior.
+Pull requests and pushes to master run CI; platform package smoke checks run in parallel after verification. The separate rolling master workflow publishes its prerelease artifacts. Inspect the current workflow definitions for the exact behavior. Linux automatic appearance requires a functioning host Settings portal and desktop backend. The native smoke uses a private session bus and fixture HOME with a real GTK portal; an unavailable backend cannot count as an OS transition pass.
 
 To package on the matching platform after prerequisites and dependencies are installed:
 

@@ -28,7 +28,7 @@ function matches(entry: ThemeEntryDto, query: string, t: Translate) {
     .some(field => field.toLocaleLowerCase().includes(query));
 }
 
-export function ThemesPage({ config, themes, selectedTheme, selectTheme, t, busy }: PageProps) {
+export function ThemesPage({ config, themes, selectedTheme, selectTheme, t, busy,autoThemePanel }: PageProps) {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<SourceFilter>("All");
   const [sort, setSort] = useState<SortOrder>("recommended");
@@ -61,6 +61,7 @@ export function ThemesPage({ config, themes, selectedTheme, selectTheme, t, busy
         </div>
       </header>
       <div data-guide-invite-slot />
+      {autoThemePanel}
       <div className="searchrow" data-guide="theme-search">
         <div className="searchbox">
           <Search aria-hidden="true" size={16} />
