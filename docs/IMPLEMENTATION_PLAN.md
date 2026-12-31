@@ -1,12 +1,37 @@
 # 实施计划与任务拆解
 
-状态：PRD v1.2 Approved，修订设计与交互原型 Done，F0/B0/B1/F1/F2/F3 首轮实现并集成；I1/Q1 进行中（原生与多平台受限）。PRD 是范围依据，设计与验收不另设矛盾规则。
+状态：PRD v1.3 Approved；D13 已冻结规范（本次独立文档 PR），S13 及其后各任务 Not started。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
 
-## 阶段与任务
+## 当前 v1.3 阶段与任务
+
+| Task | 依赖 | 交付 | 关联验收 | 状态 |
+|---|---|---|---|---|
+| D13 | 用户批准 | 范围/UX/验收/版本协议冻结、审批记录与独立 docs PR #3（待维护者合并） | all | Done |
+| S13 | D13 | 共用 GraphRevision、路径身份、只读 provenance、单写者/事务与隔离 fixture、native recursion=5 修复、备份/错误 DTO | DC02–08, AUTO03/06–08, PRF02–07/12–13 | Not started |
+| DC-B | S13 | 版本化 schema、源码跨度、静态诊断/覆盖、迁移安全暂存/真实 CLI 与 diff、限额/隐私 | DC01–10/12 | Not started |
+| PF-B | S13 | manifest、固定 Default/原生发现及无配置显式创建、注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | Not started |
+| AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup | AUTO01–11 | Not started |
+| UI-D | S13 DTO + DC-B | Doctor summary/detail/filters/fix preview/migration | DC01/07/09–11 | Not started |
+| UI-P | S13 DTO + PF-B | Profile selector/manage/dirty/launch/portability, 六页共用状态 | PRF01–14 | Not started |
+| UI-A | S13 DTO + AT-B | Themes 设置、双槽预览、状态、暂停恢复、关闭确认 | AUTO01–12 | Not started |
+| X13 | 上述六项 | 集成、队列/保护/权限回归、三模块交叉测试 | DC08, AUTO07–08/12, PRF06/12–14 | Not started |
+| V13 | X13 | 三版本/三平台原生与真实 UI、OS 自动切换、签名/卸载、旧 85 项逐条回归 | 123 | Not started |
+
+### 并行规则
+- D13 批准前只允许原型、文档和只读调研。S13 首先定义合同/fixtures，保护公共 store、config_graph、App/toolbar，避免并行重写。
+- DC-B、PF-B 可并行；AT-B 在 root ownership/文件协调合同冻结后开展；UI 基于冻结 DTO 与共享 Token 并行开发。模拟仅开发态，所有生产行为需接真实命令。共享文件统一由集成角色合并。
+- 每个任务独立 worktree/branch、小 PR、测试证据及关联 ID；复杂原生 bug 优先修复，不以暂存代码、mock/假值掩盖。每个阶段记录 Not run/Pass/Fail 和实际环境。
+- 集成验收前避免直接 master 更新；master push 会发布 rolling prerelease。验证完整后由维护者确认是否批准稳定发布。
+
+### 下次第一步
+检查 PR #3 文档提交与上游基线，开始 S13 合同与真实 fixture 评审，冻结 DTO 和文件归属合同后再并行各后端及 UI。无需重复询问已批准的产品范围。
+
+
+## v1.2 历史阶段与任务（保留追溯）
 
 | ID | 阶段与依赖 | 交付及验收关卡 |
 |---|---|---|
-| D0 | PRD（Done） | 六页布局、0.17.0 扩展范围获产品负责人确认，后续明确要求轻量可选新手引导和第三方引导库（2026-12-30）；本次唯一范围为 PRD v1.2 与完整验收矩阵。 |
+| D0 | PRD（Done） | 六页布局、0.17.0 扩展范围获产品负责人确认，后续明确要求轻量可选新手引导和第三方引导库（2026-12-30）；该轮范围为 PRD v1.2 与 85 项验收矩阵。 |
 | D1 | 设计方案（Done；依赖 D0） | 6 页×明暗 = 12 张整页设计图/交互原型 + 核心弹层/无配置/保存失败/窄窗/独立预览/高级分组/键鼠绑定/版本与 IPC 状态/内联新手邀请及五步导览，按 [设计系统](DESIGN_SYSTEM.md) §6–7；原型只供设计评审。定稿 Token、布局、组件、交互状态；维护者先验收设计。 |
 | F0 | 前端基础（依赖 D1） | 全局 Shell、side nav、toolbar、token、theme persistence、可访问组件库，清除旧 CSS 冲突。G09/G10/E02/E03/P03 基础验证；统一 AdvancedSection、BindingTable、CompatibilityHint 和 RuntimeCompare 共享组件；定义应用本地偏好与真实 DOM 锚点契约，接入固定 version driver.js@1.14.0/npm lockfile、Token 覆盖与许可证，按 O01–O06 测试。正式功能未实现前不提前标记通过。 |
 | B0 | 后端契约与数据安全（依赖 D1） | 整理类型、Tauri 原生接口、读/写事务、import 支持、冲突/备份恢复、缺失图层、预设复制和字体 face 查询。先用 fixture 测试；定义公共 DTO 与迁移，包括新版字段、绑定的原始表示、兼容能力 DTO、真实 binary/version 探测与只读 IPC 查询；TOML 1.1 无损 patch、旧版输出保护、系统路径 fallback。G01–G08、K01–K07、T05、F01/F03、V01/V04/V05。 |
@@ -19,7 +44,7 @@
 
 ## 并行实施约定
 
-D1 评审通过后可分配独立代理负责并行的 F1、F2、F3，后端 B0 由另一工作流负责；F0 统一完成后再分工。每个代理用独立分支/工作树，限定文件范围，提交原生代码和测试；共享 DTO、Token、状态 store、路由由集成负责人统筹。不得在多个分支各写一套样式系统和保存逻辑；遇公共契约变动先更新接口说明并通知依赖任务。
+历史 v1.2：D1 评审通过后可分配独立代理负责并行的 F1、F2、F3，后端 B0 由另一工作流负责；F0 统一完成后再分工。每个代理用独立分支/工作树，限定文件范围，提交原生代码和测试；共享 DTO、Token、状态 store、路由由集成负责人统筹。不得在多个分支各写一套样式系统和保存逻辑；遇公共契约变动先更新接口说明并通知依赖任务。
 
 每次交接包含：任务 ID、分支/commit、修改文件、影响功能、测试命令与实际结果、不能验证的内容、风险和下一步。不要只提交“页面已完成”的截图。集成负责人逐项复核 AC 矩阵，使用真实应用而非 mock，解决风格或数据冲突。临时改动不进入 master。任何代码/数据库/文件真实写入的副作用须遵照 PRD；按授权推送指定分支，不擅自合并或发布。
 
@@ -31,4 +56,4 @@ D1 评审通过后可分配独立代理负责并行的 F1、F2、F3，后端 B0 
 4. 已知限制、未跑的平台要写明确 Blocked/Not run，而不是 Pass；不在缺失依赖时使用假的 Tauri 成功结果。
 5. 同一个 PR 更新所有受影响的活跃文档和 HANDOFF。设计改变需先更新 PRD 与验收标准并获同意，不让旧版与新版同时被描述为当前实现。
 
-最终原型评审已通过。首轮代码已按独立工作树 F0（外壳/导览）、B0（配置图/事务）、B1（运行探测/字体）、F1（主题/颜色）、F2（窗口/字体/终端）及 F3（配置/预览）合入本地 feat/ui-redesign；按 I1/Q1 继续验证并修复，未证明的原生能力不标 Done。上游仓库仅授权读取，产品负责人要求使用个人 Fork + PR；文档本地独立提交先行，Fork 登录后提交文档 PR，再以文档提交为依赖推进代码 PR。开发阶段不使用预估完成时间承诺，按上述实测关卡推进。
+v1.2 已合并上游，历史首轮及 CI 修复证据见 [HANDOFF](HANDOFF.md) 和 [VERIFICATION](VERIFICATION.md)。v1.3 独立文档 PR #3 先行，功能 PR 在已冻结文档之后推进；维护者负责合并与发布。开发阶段不使用预估完成时间承诺，按上述实测关卡推进。

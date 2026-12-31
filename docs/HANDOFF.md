@@ -1,14 +1,14 @@
 # 开发交接与当前状态
 
 最后更新：2026-12-31 UTC · 上游实现基线 b7fd7d3；历史起点 v0.2.2（b76cd40）
-当前状态：**PRD v1.2 已批准并实现，PR #2 已合并上游（b7fd7d3）且滚动预发布成功；完整 85 项原生验收仍有缺口。v1.3 三项新功能仅 Draft，待产品负责人批准，不开发生产源码。**
+当前状态：**PRD v1.2 已批准并实现，PR #2 已合并上游（b7fd7d3）且滚动预发布成功；完整 85 项原生验收仍有缺口。v1.3 三项新功能 Approved，产品负责人于 07:50 UTC 明确批准全部 PRD 并开始开发；此文档提交仅冻结规范，新生产功能仍未开始。**
 
 ## 当前可执行交接（优先于下方历史记录）
 
 - [PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 最终 head 392e97b，两项 CI 全绿；[常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257790)，[原生 Linux GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/job/163746863761)；真实五步引导、主题选择直接 Save、复制/保存/重载、混合导入和预设哈希、Alacritty 0.17 全局 IPC / 字号差异、文件未变证据已获。
 - 上游合并 b7fd7d3 与测试 head tree 无差异；[master CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406496) 与[发布](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500)成功。滚动包 [master-latest](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest)；版本字符串仍 0.2.2，macOS DMG 未签名、仅 arm64（[打包日志](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500/job/163757964470)）。不能视为所有真机项完成。
 - 后续验证保留 macOS/Windows GUI、Wayland、单窗口 IPC、真实终端行为、重启/偏好、独立窗口、无障碍、窄窗、离线、签名等未验收行，见 [VERIFICATION.md](VERIFICATION.md)。
-- 新提案 [v1.3 PRD](proposals/v1.3/PRD.md)：Config Doctor、自动明暗终端主题、Profiles；[技术规范](proposals/v1.3/DESIGN_SPEC.md)、[验收矩阵](proposals/v1.3/ACCEPTANCE.md)、[任务拆解](proposals/v1.3/IMPLEMENTATION_PLAN.md)、[交互原型](proposals/v1.3/prototype.html)。所有新增 38 项 Not run。 产品负责人确认 Default 为永远存在的系统默认入口，按原生发现、不删不换绑、不自动创建文件；已纳入提案，其他范围及最终开发门禁仍待确认。**下次第一步：等待用户批准并按反馈修订，批准后晋升活跃文档；本 PR 仅文档。**
+- v1.3 已晋升活跃 [PRD](PRD.md)、[技术合同](DESIGN_SYSTEM.md)、[验收矩阵](ACCEPTANCE.md)、[任务拆解](IMPLEMENTATION_PLAN.md)、[交互原型](prototype/v1.3.html)。Default 固定置顶、不可移除/改名/任意换绑；缺配置时显示内置默认值，仅明确确认才创建文件。新增 38 项全部 Not run，保留既有 85 项状态。**下次第一步：S13 共用合同与真实图 fixture，确认 D13 文档 PR #3 head 后作为实现基线；并行任务须按冻结接口，维护者合并，禁止直接推 master。**
 - 下面的旧轮次状态属于历史证据，不是当前 PR 合并或 CI 状态。
 
 ## v1.2 历史交接
@@ -45,7 +45,7 @@
 | F3 | In progress | 配置/预览、统一草稿与真实 Tauri 独立窗口入口、只读 IPC 对比，集成在 feat/ui-redesign；浏览器配置页、版本不可用和预览通过；独立 Tauri 窗口、库/本地 I/O 未验证。 |
 | I1 | In progress | 已合入独立分支，npm typecheck/build/test 通过；持续审查数据安全和端到端缺陷。 |
 | Q1 | Blocked | 初次编译缺 GTK/GObject/WebKit 开发包，已用真实 Debian dev 包在工作区私有 sysroot 解决；原生 check、Clippy、链接与实际构建通过。真实窗口启动仍因无显示 Failed to initialize GTK，Unix socket 创建 EPERM。三平台真实 Tauri/运行 IPC/安装包仍须 CI/实际桌面验证。增设 PR 专用 Linux GUI/IPC WebDriver smoke（166bac9），首轮 PR CI 已运行：macOS lint 失败、Linux 原生生产窗口已运行但主题状态断言失败，修复后重跑。 |
-| R0 | Blocked | 上游仅读；用户授权使用 Fork + PR。Fork 已创建；PR #1 已合并，PR #2 保留 Draft。master push 会触发 rolling prerelease，不擅自合并或发布。 |
+| R0 | Blocked | 上游仅读；用户授权使用 Fork + PR。Fork 已创建；PR #1 已合并，该历史阶段 PR #2 为 Draft（现已合并）。master push 会触发 rolling prerelease，不擅自合并或发布。 |
 
 ### 本轮验证记录（2026-12-30）
 

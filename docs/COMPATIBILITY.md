@@ -1,12 +1,12 @@
 # Alacritty 最新版本兼容性审查与批准范围
 
-日期：2026-12-30 · 状态：Approved / PRD v1.1 的兼容范围已获产品负责人确认，由 v1.2 完整保留。本文记录上游版本依据，不代表应用已经适配通过；功能验收以 [ACCEPTANCE.md](ACCEPTANCE.md) 为准。
+日期：2026-12-31 UTC · 状态：Approved / PRD v1.3 保留 v1.1/v1.2 的兼容范围，并新增 Doctor、自动明暗主题及 Profiles。本文记录上游版本依据，不代表应用已经适配通过；功能验收以 [ACCEPTANCE.md](ACCEPTANCE.md) 为准。
 
 ## 1. 版本目标
 
 - 最新正式版：Alacritty **0.17.0**（2026-04-06）。GitHub Releases/latest 指向该版本。0.18.0-dev 尚非正式发行，不作为发布验收基线。
 - 0.17.0 为主验收目标；0.16.1、0.15.1 为回归测试版本。应用启动探测实际安装的 binary 与版本；当未安装、IPC 不可用、版本未知、平台不支持时给出明确状态，保留用户原值，不偷偷写入不兼容选项。
-- v0.2.2 的现有字段仍属于 0.17.0 的配置规范，但目前仅有部分字段的编辑模型，未用实际 0.17.0 原生运行全功能测试，不可称完整兼容。
+- v0.2.2 的现有字段仍属于 0.17.0 的配置规范，v1.2 已补足批准的字段模型，实际 0.17.0 Linux GUI/IPC 烟测通过；未完成全功能多平台原生验收，不可称完整兼容。
 - 当前仓库 Cargo.lock 已包含 `toml 1.1.2+spec-1.1.0`、`toml_edit 0.25.11+spec-1.1.0`；默认配置查找已有 `/etc/alacritty/alacritty.toml` 及相关测试。后续重点是确保读取/编辑/写回的完整性，并运行测试，不重复制造已存在的功能。
 
 ## 2. 正式版本差异与对应工作
@@ -42,7 +42,14 @@ V01–V07 全部纳入本次批准范围；上表暂缓项仅作为后续扩展�
 3. 明暗主题与英文/中文同步覆盖新增控件、错误状态和平台限定。IPC 不可用与 Alacritty 未安装路径给出清楚恢复入口。
 4. 已批准范围同步进 [PRD v1.2](PRD.md)、[设计系统](DESIGN_SYSTEM.md)、[验收矩阵](ACCEPTANCE.md) 与 [实施任务](IMPLEMENTATION_PLAN.md)，修订交互原型已获设计批准，进入正式实现；原生兼容测试仍未执行。
 
-## 5. 依据
+## 5. v1.3 新增兼容合同
+
+- Doctor 的静态规则以固定目标版本的官方手册与源代码为准，不是全 schema 验证。三版本 import 递归上限均为 5（root=0；深度 5 文件加载但其 import 不再追踪）；S13 修正既有 32 的差异。保留原生数组合并、父/同级后优先、旧顶层字段优先级与未知 TOML。YAML 只读诊断、官方真实 CLI 在隔离副本迁移；0.17 支持 TOML 1.1，旧版不得自动输出其不支持语法。IPC 0.16+ Unix 只读，0.17 未报告绑定须标未知。
+- 自动主题以实际 OS 信号为准：macOS AppKit effectiveAppearance、Windows 系统应用外观、Linux XDG Portal（X11 与 Wayland 分别核验）。没有真实信号明确退回手动。Alacritty live reload 关闭不强开、不写 IPC，不以磁盘切换冒充真实终端确认。托盘与登录启动分别显式授权。
+- Default 按三版本原生配置发现（TOML 优先，然后 YAML；UNIX XDG/HOME 和 0.16+ /etc；Windows APPDATA）。无文件采用原生内置默认值，而非隐式生成文件。Default 启动不带 --config-file；自定义 Profile 通过真实 binary 与结构化 --config-file 参数启动，版本/平台未知不假装生效。详见 [设计与技术合同](DESIGN_SYSTEM.md) §8。
+- 三项新增验收 DC01–DC12、AUTO01–AUTO12、PRF01–PRF14；须验证真实目标版本、系统信号、文件与进程行为，任何不可用均须明确说明，不可称已通过。源依据链接见设计系统 §8.6。
+
+## 6. 依据
 
 - [最新正式版本](https://github.com/alacritty/alacritty/releases/latest) / [0.17.0 更新说明](https://alacritty.org/changelog_0_17_0.html)
 - [0.16.0 更新说明](https://alacritty.org/changelog_0_16_0.html) / [0.15.0 更新说明](https://github.com/alacritty/alacritty/releases/tag/v0.15.0)

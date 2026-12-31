@@ -9,7 +9,7 @@ const {pathToFileURL}=require('node:url');
  try {
  const page=await browser.newPage({viewport:{width:1440,height:900}}); const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto(pathToFileURL(path.join(__dirname,'prototype.html')).href);
+ await page.goto(pathToFileURL(path.join(__dirname,'v1.3.html')).href);
  const click=async id=>page.locator('#'+id).click();
  const txt=async id=>page.locator('#'+id).innerText();
  const disabled=async()=>page.locator('#save').isDisabled();
