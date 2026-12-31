@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import time
 import tomllib
+import traceback
 from pathlib import Path
 
 from linux_smoke import check, digest, hashes, wait_for, stop_process, query_real_runtime, require_terminal_alive
@@ -32,7 +33,7 @@ if(!e||!e.isConnected)return false;
 // details. Only the first summary (and its descendants) is interactable.
 for(let ancestor=e;ancestor;ancestor=ancestor.parentElement){
     if(ancestor.hidden||ancestor.matches("dialog:not([open])"))return false;
-    if(ancestor.matches("details:not([open])")){
+    if(ancestor!==e&&ancestor.matches("details:not([open])")){
         const summary=[...ancestor.children].find(child=>child.tagName==="SUMMARY");
         if(!summary||!summary.contains(e))return false;
     }
@@ -524,32 +525,109 @@ def doctor_workflow(wd, work_id, work_root, inherited, default_snapshot):
           'Doctor fix lost other config field/comment')
     check(digest(inherited) == changed[str(inherited)], 'Doctor fix rewrote inherited source')
     assert_hashes(default_snapshot, 'Doctor Save wrote Default/presets instead of Work')
+    print('PASS Doctor read-only/cancel/stale external edit rejection, draft-only approved fix and explicit actual Save', flush=True)
+
+
+def doctor_ui_state(wd):
+    # Observe both the actual loaded editor import order and Doctor report.
+    # The latter can fail independently of a successful disk reload.
+    return wd.read_dom(
+        'const imports=[...document.querySelectorAll("section.section")].find(s=>s.querySelector("h2")?.textContent.trim()==="Imports");'
+        'const doctor=document.querySelector(".doctor");const scan=doctor?.querySelector("[data-testid=doctor-scan]");'
+        'const report=doctor?.querySelector("[data-testid=doctor-diagnostics]");'
+        'return {imports:[...(imports?.querySelectorAll(".row > code")??[])].map(e=>e.textContent.trim()),'
+        'source:doctor?.querySelector(".doctor-source .mono")?.textContent.trim()??null,'
+        'scanLabel:scan?.textContent.trim()??null,scanDisabled:scan?.matches(":disabled")??null,'
+        'report:report?.querySelector(".notice")?.textContent.trim()??null,'
+        'diagnostics:[...(report?.querySelectorAll("[data-testid=doctor-diagnostic]")??[])].map(e=>({'
+        'code:e.getAttribute("data-code"),summary:e.querySelector("summary")?.textContent.trim()??null})),'
+        'alerts:[...(doctor?.querySelectorAll(":scope > p[role=alert]")??[])].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.textContent.trim())};'
+    )
+
+
+class RestoredDoctorScenarioFailure(AssertionError):
+    """Missing-import scenario failed, but original Work state was verified restored."""
+
+
+def doctor_missing_workflow(wd, work_root, inherited, default_snapshot, artifacts):
     # Real missing import diagnosis after external file edit, without performing
     # any repair. The synthetic Work root is returned to its valid saved state.
     prior = work_root.read_bytes()
+    original_imports = tomllib.loads(prior.decode('utf-8'))['general']['import']
+    original_hashes = hashes([work_root, inherited])
+    check(original_imports == ['shared-base.toml'],
+          'Missing-import fixture must start from its exact prior valid graph')
     check(b'"shared-base.toml"' in prior or b"'shared-base.toml'" in prior,
           'Saved Work fixture no longer has original relative import')
     if b'"shared-base.toml"' in prior:
         altered = prior.replace(b'"shared-base.toml"', b'"shared-base.toml", "intentionally-missing.toml"', 1)
     else:
         altered = prior.replace(b"'shared-base.toml'", b"'shared-base.toml', 'intentionally-missing.toml'", 1)
+    missing_name = 'intentionally-missing.toml'
+    missing_path = work_root.parent / missing_name
+    altered_imports = original_imports + [missing_name]
+    check(tomllib.loads(altered.decode('utf-8'))['general']['import'] == altered_imports
+          and not missing_path.exists(), 'Missing-import fixture is not an actual unresolved import')
+    failure = None
     try:
         work_root.write_bytes(altered)
         missing = hashes([work_root, inherited])
         click(wd, 'button[title="Reload configuration"]')
+        # Same-root Reload can otherwise briefly look clean before React has
+        # received the new graph. Prove the actual imports changed on screen.
+        wait_for('editor loaded genuinely missing imported path', lambda:
+                 doctor_ui_state(wd)['imports'] == altered_imports)
         wait_clean(wd, work_root)
         click(wd, testid('doctor-scan'))
-        wait_for('actual missing-import diagnostic', lambda:
-                 visible(wd, '[data-testid="doctor-diagnostic"][data-code="missing"]'))
-        open_details(wd, '[data-testid="doctor-diagnostic"][data-code="missing"]')
-        check('intentionally-missing.toml' in wd.text(), 'Missing imported pathname not presented')
+        diagnostic = '[data-testid="doctor-diagnostic"][data-code="missing"]'
+        def found():
+            state = doctor_ui_state(wd)
+            if state['alerts']:
+                raise AssertionError(f'Current missing-import scan emitted error instead of report: {state}')
+            return visible(wd, diagnostic)
+        wait_for('actual missing-import diagnostic', found)
+        open_details(wd, diagnostic)
+        check(wd.read_dom(
+            'const d=document.querySelector(arguments[0]);return !!d?.open&&!!d.querySelector(".doctor-severity.error")'
+            '&&[...d.querySelectorAll("code")].some(c=>c.textContent.trim()===arguments[1]);',
+            diagnostic, str(missing_path)
+        ), 'Missing import diagnostic did not identify exact unresolved path and severity')
+        check('Partial check' in (doctor_ui_state(wd)['report'] or ''),
+              'Missing import must report partial configuration coverage')
+        check(not wd.save_enabled() and not missing_path.exists(), 'Read-only missing diagnostic changed draft/disk')
         assert_hashes(missing, 'Missing-import scan rewrote fixture')
         assert_hashes(default_snapshot, 'Missing Work import scan changed Default')
+    except Exception as error:
+        failure = error
+        # Capture while the actual broken fixture and its live report still
+        # exist. The outer session diagnostics occur after restoration.
+        stage_artifacts = artifacts / 'doctor-missing'
+        stage_artifacts.mkdir(exist_ok=True)
+        (stage_artifacts/'failure.txt').write_text(traceback.format_exc(), encoding='utf-8')
+        try:
+            (stage_artifacts/'state.json').write_text(json.dumps({
+                'editor': wd.editor_state(), 'doctor': doctor_ui_state(wd),
+                'diskImports': tomllib.loads(work_root.read_text(encoding='utf-8'))['general']['import'],
+                'missingPathExists': missing_path.exists(),
+                'hashes': hashes([work_root, inherited]),
+            }, indent=2), encoding='utf-8')
+        except Exception as capture_error:
+            (stage_artifacts/'state-error.txt').write_text(str(capture_error), encoding='utf-8')
+        wd.diagnostics(stage_artifacts)
     finally:
         work_root.write_bytes(prior)
         click(wd, 'button[title="Reload configuration"]')
+        wait_for('actual original Work imports restored', lambda:
+                 doctor_ui_state(wd)['imports'] == original_imports)
         wait_clean(wd, work_root)
-    print('PASS Doctor read-only/cancel/stale external edit rejection, draft-only approved fix and explicit actual Save', flush=True)
+        assert_hashes(original_hashes, 'Missing scenario cleanup did not restore exact original Work graph')
+        assert_hashes(default_snapshot, 'Missing scenario cleanup changed Default/preset files')
+        check(not missing_path.exists(), 'Missing scenario unexpectedly created imported file')
+    if failure is not None:
+        # Only this recoverable failure permits later independent scenarios;
+        # cleanup/readback errors above stop the run immediately.
+        raise RestoredDoctorScenarioFailure(f'Missing-import diagnosis failed; original Work restored: {failure}') from failure
+    print('PASS actual missing import diagnosis, precise source/error and no write; original graph restored', flush=True)
 
 
 def open_dialog_if_any(wd):
@@ -1195,13 +1273,32 @@ def run_v13(wd, directory, root, saved_hashes, app, portal, executable, socket_p
     work_id, work_root, inherited = profile_workflow(wd, directory, root, saved_hashes)
     profile_launch_workflow(wd, work_id, work_root, inherited, root, executable, env, saved_hashes)
     doctor_workflow(wd, work_id, work_root, inherited, saved_hashes)
-    profile_copy_workflow(wd, work_id, work_root, inherited, directory, saved_hashes)
-    default_workflow(wd, work_id, work_root, inherited, root, saved_hashes)
+    missing_failure = None
+    failures = []
+    try:
+        doctor_missing_workflow(wd, work_root, inherited, saved_hashes, artifacts)
+    except RestoredDoctorScenarioFailure as error:
+        missing_failure = error
+        failures.append({'scenario': 'doctor-missing', 'error': str(error)})
+        (artifacts/'scenario-failures.json').write_text(json.dumps(failures, indent=2), encoding='utf-8')
+        print(f'FAIL Doctor missing import; original fixture restored, continuing independent Profiles checks: {error}', flush=True)
+    # Only continue after doctor_missing_workflow's exact root hash, displayed
+    # imports and clean-scoped readback succeeded. No failed diagnosis can
+    # yield a passing run, even if the independent Profiles checks later pass.
+    try:
+        profile_copy_workflow(wd, work_id, work_root, inherited, directory, saved_hashes)
+        default_workflow(wd, work_id, work_root, inherited, root, saved_hashes)
+    except Exception as error:
+        failures.append({'scenario': 'remaining-profiles', 'error': str(error)})
+        (artifacts/'scenario-failures.json').write_text(json.dumps(failures, indent=2), encoding='utf-8')
+        raise
+    if missing_failure is not None:
+        raise missing_failure
     evidence += [
         'PRF01/02/05 actual Default/protected registration and explicit create; custom unregister non-destructive',
         'PRF06/07 actual dirty switch Cancel/Discard/Save and scope-isolated hash checks',
         'PRF08/09/10 actual Default and Work native launch, exact actual/reviewed argv, IPC/cwd/env and dirty Launch saved',
         'PRF03/04/11 actual deep copy, independent scalar save, shared overlay and portable default env exclusion/import',
-        'DC07/08 read-only scan, plan cancel, external stale plan refusal, draft-only fix + explicit Save',
+        'DC05/07/08 actual missing import, read-only scan, plan cancel, external stale plan refusal, draft-only fix + explicit Save',
     ]
     return evidence

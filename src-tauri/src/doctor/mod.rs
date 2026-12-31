@@ -1071,6 +1071,89 @@ mod followup_tests {
         assert_eq!(fs::read_to_string(&root).unwrap(), text);
     }
     #[test]
+    fn missing_import_after_verified_fix_save_and_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work profile");
+        fs::create_dir(&work).unwrap();
+        let root = work.join("work.toml");
+        let inherited = work.join("shared-base.toml");
+        fs::write(
+            &inherited,
+            "# independent test source\n[env]\nCI_PROFILE_SENTINEL=\"work\"\n",
+        )
+        .unwrap();
+        fs::write(&root,"# isolated work root\nlive_config_reload = false\n[general]\nimport = [\"shared-base.toml\"]\nipc_socket = true\n[font]\nsize = 18.0\n[window]\ntitle = \"Profile Work smoke\"\n").unwrap();
+        let mut graph = crate::config_graph::ConfigGraph::load(&root).unwrap();
+        let mut merged = graph.merged.clone();
+        merged.font.size = 20.;
+        graph.update(merged).unwrap();
+        graph.save().unwrap();
+        let s = graph.snapshot().unwrap();
+        let r = s
+            .documents
+            .iter()
+            .find(|d| d.path == graph.root_path)
+            .unwrap()
+            .raw
+            .as_deref()
+            .unwrap();
+        let (after, _) = move_reload(r).unwrap();
+        let canonical = graph.root_path.clone();
+        graph
+            .stage_raw_file(&s.revision, &canonical, &after)
+            .unwrap();
+        graph.save().unwrap();
+        let prior = fs::read_to_string(&root).unwrap();
+        let prior_value: Value = toml::from_str(&prior).unwrap();
+        assert!(prior_value.get("live_config_reload").is_none());
+        assert_eq!(
+            prior_value["general"]["live_config_reload"].as_bool(),
+            Some(false)
+        );
+        let changed = prior.replacen(
+            "\"shared-base.toml\"",
+            "\"shared-base.toml\", \"intentionally-missing.toml\"",
+            1,
+        );
+        assert_ne!(prior, changed);
+        fs::write(&root, &changed).unwrap();
+        graph.reload().unwrap();
+        assert!(!graph.is_complete());
+        assert_eq!(graph.merged.general.import.len(), 2);
+        let snap = graph.snapshot().unwrap();
+        let draft: Draft = snap
+            .documents
+            .into_iter()
+            .map(|d| (d.path, d.raw))
+            .collect();
+        let report = scan(
+            Some(&canonical),
+            Some(&draft),
+            Some("0.17.0".into()),
+            "Linux X11".into(),
+            &AtomicBool::new(false),
+        );
+        let missing = fs::canonicalize(&work)
+            .unwrap()
+            .join("intentionally-missing.toml");
+        assert_eq!(report.status, "partial");
+        assert!(report.diagnostics.iter().any(|d| d.code == "missing"
+            && d.file == missing
+            && d.related_sources == vec![canonical.clone()]));
+        assert!(report.sources.iter().any(|r| r.file == missing
+            && r.status == "missing"
+            && r.parent.as_ref() == Some(&canonical)));
+        assert!(!report.diagnostics.iter().any(|d| d.fixability == "preview"));
+        assert!(!missing.exists());
+        assert_eq!(fs::read_to_string(&root).unwrap(), changed);
+        assert_eq!(
+            fs::read_to_string(&inherited).unwrap(),
+            "# independent test source\n[env]\nCI_PROFILE_SENTINEL=\"work\"\n"
+        );
+        assert!(graph.verify_revision(&snap.revision).is_ok());
+    }
+
+    #[test]
     fn known_polymorphic_fields_and_yaml_graph() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("root.yaml");
