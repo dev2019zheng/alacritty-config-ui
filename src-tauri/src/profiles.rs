@@ -607,6 +607,17 @@ pub fn select_profile(
         select_impl(&path, &mut m, &id, &state, save)
     })())
 }
+// The registry must be readable before even creating the parent directory.
+// This is part of the native creation transaction and is tested with real files.
+fn create_default_file(manifest_path: &Path, target: &Path) -> Result<Manifest> {
+    let manifest = registry(manifest_path)?;
+    safe_parent(target)?;
+    let parent = target.parent().context("no parent")?;
+    fs::create_dir_all(parent)?;
+    new_file(target, "# Alacritty configuration\n")?;
+    Ok(manifest)
+}
+
 #[tauri::command]
 pub fn create_default_profile(
     app: AppHandle,
@@ -620,13 +631,9 @@ pub fn create_default_profile(
             discover().is_none() && default_target().as_ref() == Some(&target),
             "default discovery changed; refresh first"
         );
-        safe_parent(&target)?;
-        let parent = target.parent().context("no parent")?;
-        fs::create_dir_all(parent)?;
-        new_file(&target, "# Alacritty configuration\n")?;
         let mp = manifest_path(&app)?;
+        let mut m = create_default_file(&mp, &target)?;
         let result = (|| {
-            let mut m = registry(&mp)?;
             ensure!(
                 discover().as_ref() == Some(&target),
                 "native default path changed"
@@ -1830,6 +1837,31 @@ mod tests {
         assert!(registry(&path).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"not JSON");
         assert!(entry_id(DEFAULT_ID).is_err());
+    }
+    #[test]
+    fn default_creation_prevalidates_manifest_before_creating_parent_or_file() {
+        let temp = TempDir::new().unwrap();
+        let root = fs::canonicalize(temp.path()).unwrap();
+        let manifest = root.join("profiles-v1.json");
+        let target = root.join("new-config/alacritty/alacritty.toml");
+        let corrupt = b"{not valid json";
+        fs::write(&manifest, corrupt).unwrap();
+
+        assert!(create_default_file(&manifest, &target).is_err());
+        assert!(!root.join("new-config").exists());
+        assert!(!target.exists());
+        assert_eq!(fs::read(&manifest).unwrap(), corrupt);
+
+        // No registry on first use is valid; no manifest is created until
+        // the normal select_impl writes it after discovery is verified.
+        fs::remove_file(&manifest).unwrap();
+        let initial = create_default_file(&manifest, &target).unwrap();
+        assert!(initial.profiles.is_empty());
+        assert_eq!(
+            fs::read_to_string(&target).unwrap(),
+            "# Alacritty configuration\n"
+        );
+        assert!(!manifest.exists());
     }
     #[test]
     fn independent_graph_copy_repeated_nested_references_and_comments() {

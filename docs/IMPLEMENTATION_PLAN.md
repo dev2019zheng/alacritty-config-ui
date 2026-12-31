@@ -1,6 +1,6 @@
 # 实施计划与任务拆解
 
-状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端批准 head dc19b47，已合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 首轮失败后 R2 常规 CI 三平台全绿、真实 Linux 兼容热重载十轮通过；R3 实际 Profile Save/Launch 通过，R4 严格/兼容 Auto 各10轮与 Doctor 预览/取消/过期/显式 Save 通过其前段；缺失导入诊断超时，进入 R5。09:43 UTC 已批准可选 root mtime 兼容通知（默认严格），38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
+状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端批准 head dc19b47，已合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 首轮失败后 R2 常规 CI 三平台全绿、真实 Linux 兼容热重载十轮通过；R3 实际 Profile Save/Launch 通过，R4 严格/兼容 Auto 各10轮与 Doctor 预览/取消/过期/显式 Save 通过其前段；R5 真实缺失导入与独立深复制 font21 Save 通过，解除登记后只读 WebDriver stale，进入 R6。09:43 UTC 已批准可选 root mtime 兼容通知（默认严格），38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
 
 ## 当前 v1.3 阶段与任务
 
@@ -24,7 +24,7 @@
 - 集成验收前避免直接 master 更新；master push 会发布 rolling prerelease。验证完整后由维护者确认是否批准稳定发布。
 
 ### 下次第一步
-本地 f18492a 轮次的 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归已通过；远端 head 90f69e4 首轮实际 macOS Doctor 路径别名失败和 Linux 首次实际已有窗口重载超时。R2 head 9defc97 常规 CI 三平台全绿、兼容模式实际同 PID/准确窗口 10 次真实切换通过（Root bytes/身份/权限不变；仅 mtime），随后实际 Profiles 第二次数值输入未使 Save 激活，整体 smoke 失败。R3 已实际重复相同真实输入且 Profiles 独立 Save/Default 与 Work Launch 通过；随后 Doctor 首次预览点击因折叠 details 元素不可交互失败。R4 已实际复验 disclosure 与严格模式独立重启后十轮、Doctor 实际修复前段；主 smoke 在缺失导入诊断超时。R5 修 harness 将折叠 details 行本身判为不可见的误判，新增 Doctor 实际图扫描回归（不修改生产诊断），完成未到达的缺失路径诊断/哈希、复制/共享/portable/Default 生命周期，重跑全长主 smoke 与独立 strict；不允许放松断言。严格默认的一次完整进程重启后 10 轮真实转换及其他目标平台仍待执行。具体证据见 VERIFICATION。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
+本地 f18492a 轮次的 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归已通过；远端 head 90f69e4 首轮实际 macOS Doctor 路径别名失败和 Linux 首次实际已有窗口重载超时。R2 head 9defc97 常规 CI 三平台全绿、兼容模式实际同 PID/准确窗口 10 次真实切换通过（Root bytes/身份/权限不变；仅 mtime），随后实际 Profiles 第二次数值输入未使 Save 激活，整体 smoke 失败。R3 已实际重复相同真实输入且 Profiles 独立 Save/Default 与 Work Launch 通过；随后 Doctor 首次预览点击因折叠 details 元素不可交互失败。R4 已实际复验 disclosure 与严格模式独立重启后十轮、Doctor 实际修复前段；主 smoke 在缺失导入诊断超时。R5 已修 harness closed details 行误判，实际缺失 import 诊断/准确路径/零写与恢复、独立副本复制/保存验证通过；实际解除登记完成 UI 已见，但随后只读 WebDriver /elements stale（line652），副本文件不动断言尚未执行，主 smoke 仍失败；独立严格默认真实十轮再次通过。R6 修只读 DOM 观察原子性，不重试任何写操作；并行审查发现 Default 创建应先校验损坏 manifest、无效时禁止创建配置文件及父目录，补齐 UI 禁用入口与真实回归后，完成副本文件哈希、真实共享 overlay/portable/Default 生命周期，重跑全长主 smoke、独立 strict 与常规 CI，不允许放松断言。其他目标平台仍待执行。具体证据见 VERIFICATION。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
 
 
 ## v1.2 历史阶段与任务（保留追溯）

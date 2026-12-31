@@ -49,6 +49,13 @@ def visible(wd, selector):
     return wd.read_dom(VISIBILITY_ASSERTION, selector)
 
 
+def present(wd, selector):
+    # A read-only existence probe does not need a WebDriver element handle.
+    # React may remove a node while WebKit is constructing a remote handle,
+    # which returns stale-element 404 even though the DOM update succeeded.
+    return wd.read_dom('return document.querySelector(arguments[0])!==null;', selector)
+
+
 def enabled(wd, selector):
     return visible(wd, selector) and wd.read_dom(
         'const e=document.querySelector(arguments[0]);return !!e&&!e.matches(":disabled")&&e.getAttribute("aria-disabled")!=="true";', selector
@@ -74,7 +81,14 @@ def open_details(wd, selector):
 def click_text(wd, label, *, dialog=False):
     prefix = '//dialog[@open]//button' if dialog else '//button'
     selector = f"{prefix}[normalize-space(.)={json.dumps(label)}]"
-    wait_for(label, lambda: len(wd.elements(selector, 'xpath')) == 1)
+    # Poll exact text/uniqueness without constructing element handles while
+    # React is rendering. The actual click still uses real WebDriver once.
+    wait_for(label, lambda: wd.read_dom(
+        'const matches=document.evaluate(arguments[0],document,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null);'
+        'const button=matches.snapshotItem(0);return matches.snapshotLength===1&&!!button'
+        '&&!button.matches(":disabled")&&button.getAttribute("aria-disabled")!=="true";',
+        selector
+    ))
     wd.click(selector, 'xpath')
 
 
@@ -647,10 +661,17 @@ def clone_or_export(wd, action, source_id, destination, name=None):
 
 def remove_custom(wd, identifier):
     profile_management(wd)
+    root = current_path(wd)
     click(wd, testid(f'profile-remove-{identifier}'))
     click(wd, testid('profile-confirm'))
-    wait_for('custom unregister complete', lambda: not wd.elements(testid(f'profile-row-{identifier}'))
-             and not visible(wd, testid('profile-confirm')))
+    # One atomic read-only DOM assertion: both row removal and dialog
+    # completion. No stale handle creation in the poll and no retry of
+    # either physical mutation. Caller still checks exact file hashes.
+    wait_for('custom unregister complete', lambda: wd.read_dom(
+        'return !document.querySelector(arguments[0])&&!document.querySelector("dialog[open] [data-testid=profile-confirm]");',
+        testid(f'profile-row-{identifier}')
+    ))
+    wait_clean(wd, root)
 
 
 def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_snapshot):
@@ -683,12 +704,16 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     clone_hashes = hashes([copy_root, copy_import])
     remove_custom(wd, copy_id)
     assert_hashes(clone_hashes, 'Unregister removed copied files')
+    print('PASS actual independent deep copy, independent Save and unregister retains exact copied files', flush=True)
 
     # A shared-base profile must preserve the actual original source and write
     # only its own scalar override. It is intentionally different from copying.
     shared_dir = directory/'shared overlay profile'
     clone_or_export(wd, 'shared', work_id, shared_dir, 'Shared smoke')
     shared_root = shared_dir/'alacritty.toml'
+    shared_imports = tomllib.loads(shared_root.read_text(encoding='utf-8'))['general']['import']
+    check(len(shared_imports) == 1 and (shared_dir/shared_imports[0]).resolve() == work_root.resolve(),
+          'Shared profile did not import the exact original Work root')
     open_profile_selector(wd)
     shared_id = wait_for('shared Profile visible', lambda: profile_id(wd, 'Shared smoke'))
     select_profile(wd, shared_id)
@@ -705,8 +730,11 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     assert_hashes(work_snapshot, 'Shared overlay mutated read-only source graph')
     select_profile(wd, work_id)
     wait_clean(wd, work_root)
+    shared_hashes = hashes([shared_root])
     remove_custom(wd, shared_id)
+    assert_hashes(shared_hashes, 'Unregister removed or changed shared overlay root')
     assert_hashes(work_snapshot, 'Unregister shared changed original source')
+    print('PASS actual shared-base inheritance, own overlay Save, original source and unregister-retained root', flush=True)
 
     package = directory/'portable fixture'
     clone_or_export(wd, 'export', work_id, package)
@@ -749,7 +777,9 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     click_text(wd, 'Cancel', dialog=True)
     select_profile(wd, work_id)
     wait_clean(wd, work_root)
+    imported_hashes = hashes(sorted(destination.glob('*.toml')))
     remove_custom(wd, imported_id)
+    assert_hashes(imported_hashes, 'Unregister removed or changed imported portable files')
     assert_hashes(work_snapshot, 'Portable operations changed original Work')
     assert_hashes(default_snapshot, 'Portable/copy/shared operations changed Default')
     print('PASS actual deep copy/independent save, shared scalar overlay, portable default env exclusion/import; sources unchanged', flush=True)
@@ -763,15 +793,13 @@ def default_workflow(wd, work_id, work_root, inherited, default_root, default_sn
     wait_clean(wd, default_root)
     profile_management(wd)
     for control in ('remove', 'rename', 'relocate'):
-        check(not wd.elements(testid(f'profile-{control}-system-default')),
+        check(not present(wd, testid(f'profile-{control}-system-default')),
               f'Default exposed destructive/rename/rebind control: {control}')
-    click(wd, testid(f'profile-remove-{work_id}'))
-    click(wd, testid('profile-confirm'))
-    wait_for('unregister completes', lambda: not visible(wd, testid(f'profile-remove-{work_id}')))
+    remove_custom(wd, work_id)
     assert_hashes(work_snapshot, 'Unregister deleted/modified a user-owned config')
     assert_hashes(default_snapshot, 'Unregister modified Default or preset files')
     open_profile_selector(wd)
-    check(not wd.elements(testid(f'profile-option-{work_id}')), 'Unregistered Profile remains in selector')
+    check(not present(wd, testid(f'profile-option-{work_id}')), 'Unregistered Profile remains in selector')
     select_profile(wd, 'system-default')
     wait_clean(wd, default_root)
     # Remove only the synthetic fixture's original root via rename, leave both
