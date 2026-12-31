@@ -29,14 +29,14 @@ const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeInfo {
-    version: Option<String>,
-    executable: Option<String>,
+    pub(crate) version: Option<String>,
+    pub(crate) executable: Option<String>,
     platform: String,
     ipc_supported: bool,
     wheel_bindings: bool,
     vi_actions: bool,
     resize_increments: bool,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -307,7 +307,7 @@ fn command_failure(output: &CapturedOutput) -> String {
     }
 }
 
-fn inspect_runtime(explicit: Option<&str>) -> RuntimeInfo {
+pub(crate) fn inspect_runtime(explicit: Option<&str>) -> RuntimeInfo {
     let platform = platform_name().to_string();
     let mut info = RuntimeInfo {
         version: None,

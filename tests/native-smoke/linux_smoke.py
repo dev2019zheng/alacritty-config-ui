@@ -16,6 +16,7 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
@@ -204,6 +205,7 @@ def prepare_fixture(directory: Path):
     for key, name in [
         ("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
         ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"),
+        ("XDG_CONFIG_DIRS", "config-fallback"),
     ]:
         path = directory / name
         path.mkdir(mode=0o700)
@@ -359,9 +361,9 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
     return custom, saved_hashes
 
 
-def query_real_runtime(executable: Path, path: Path, env: dict[str, str]):
+def query_real_runtime(executable: Path, path: Path, env: dict[str, str], window_id="-1"):
     result = subprocess.run(
-        [str(executable), "msg", "--socket", str(path), "get-config", "--window-id", "-1"],
+        [str(executable), "msg", "--socket", str(path), "get-config", "--window-id", str(window_id)],
         env=env, capture_output=True, timeout=8, text=True,
     )
     check(result.returncode == 0, f"Alacritty get-config failed: {result.stderr}")
@@ -455,6 +457,9 @@ def run(args):
     executable = args.alacritty.resolve(strict=True)
     artifacts = args.artifacts.resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
+    # A local rerun may reuse its output directory. Never leave an earlier
+    # run's success marker if this run fails before completing cleanup.
+    (artifacts / "result.json").unlink(missing_ok=True)
     driver_binary = shutil.which("tauri-driver")
     native_driver = shutil.which("WebKitWebDriver")
     check(driver_binary and native_driver, "Install pinned tauri-driver and WebKitWebDriver")
@@ -469,9 +474,16 @@ def run(args):
         while native_port == port:
             native_port = free_port()
         wd = WebDriver(port)
-        driver = terminal = None
+        driver = terminal = portal = None
         with (artifacts / "tauri-driver.log").open("wb") as driver_log, (artifacts / "alacritty.log").open("wb") as terminal_log:
             try:
+                if args.require_system_appearance:
+                    # Isolate dconf/portal activation in a new bus created with
+                    # the synthetic HOME/XDG environment. Never write the
+                    # invoking user's desktop settings, even locally.
+                    from v13_smoke import PrivatePortal
+                    portal = PrivatePortal(env)
+                    portal.start()
                 driver = subprocess.Popen(
                     [driver_binary, "--port", str(port), "--native-port", str(native_port),
                      "--native-driver", native_driver],
@@ -489,19 +501,47 @@ def run(args):
                     start_new_session=True,
                 )
                 runtime_smoke(wd, executable, socket_path, env, root, saved_hashes, terminal, artifacts)
-                (artifacts / "result.json").write_text(json.dumps({
+                scope = ["visible first-run invitation and labeled Help",
+                         "optional five-step guide", "native theme preview/copy/save/reload",
+                         "real read-only global IPC"]
+                if not args.baseline_only:
+                    from v13_smoke import run_v13
+                    scope += run_v13(wd, directory, root, saved_hashes, app, portal,
+                                     executable, socket_path, env, terminal, artifacts, args.auto_reload_policy)
+                result_record = {
                     "result": "pass", "fixture": "synthetic", "preset": THEME_FILENAME,
                     "custom": custom.name, "alacritty": "0.17.0",
-                    "scope": ["visible first-run invitation and labeled Help", "optional five-step guide", "native theme preview/copy/save/reload", "real read-only global IPC"]
-                }, indent=2), encoding="utf-8")
+                    "scope": scope,
+                    "systemAppearanceTransitions": "tested on real private portal" if portal else "not run",
+                    "autoReloadPolicy": args.auto_reload_policy if portal else "not run",
+                }
             except BaseException:
                 (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
                 wd.diagnostics(artifacts)
                 raise
             finally:
-                wd.close()
-                stop_process(terminal)
-                stop_process(driver)
+                # Continue all confined cleanup even if another cleanup step
+                # fails. Keep the original GUI failure and cleanup diagnostic
+                # separate, and never publish a success artifact before cleanup.
+                active_failure = sys.exc_info()[0] is not None
+                cleanup_errors = []
+                tasks = [('WebDriver', wd.close),
+                         ('fixture terminal', lambda: stop_process(terminal)),
+                         ('fixture driver', lambda: stop_process(driver))]
+                if portal is not None:
+                    tasks.append(('private document portal', portal.close))
+                for name, cleanup in tasks:
+                    try:
+                        cleanup()
+                    except Exception as error:
+                        cleanup_errors.append(f'{name}: {type(error).__name__}: {error}')
+                if cleanup_errors:
+                    (artifacts / "cleanup-error.txt").write_text("\n".join(cleanup_errors), encoding="utf-8")
+                    if not active_failure:
+                        raise RuntimeError("Native smoke cleanup failed: " + "; ".join(cleanup_errors))
+    # Only now has the private tempfile and all owned process/mount cleanup
+    # succeeded. A late cleanup exception must not leave a pass result.json.
+    (artifacts / "result.json").write_text(json.dumps(result_record, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
@@ -509,4 +549,16 @@ if __name__ == "__main__":
     p.add_argument("--app", required=True, type=Path, help="Actual production Tauri binary, with adjacent themes")
     p.add_argument("--alacritty", required=True, type=Path, help="Actual Alacritty 0.17.0 executable")
     p.add_argument("--artifacts", required=True, type=Path)
-    run(p.parse_args())
+    p.add_argument("--baseline-only", action="store_true", help="Run only the original v1.2 GUI and IPC smoke")
+    p.add_argument("--require-system-appearance", action="store_true",
+                   help="Require real XDG desktop portal using an isolated fixture bus; fail if unavailable")
+    p.add_argument("--auto-reload-policy", choices=["metadata-notification"],
+                   help="Explicit approved root metadata-only reload opt-in; required for real appearance test")
+    args = p.parse_args()
+    if args.baseline_only and args.require_system_appearance:
+        p.error("--baseline-only and --require-system-appearance are mutually exclusive")
+    if args.require_system_appearance and not args.auto_reload_policy:
+        p.error("--require-system-appearance requires an explicit --auto-reload-policy")
+    if args.auto_reload_policy and not args.require_system_appearance:
+        p.error("--auto-reload-policy requires --require-system-appearance")
+    run(args)

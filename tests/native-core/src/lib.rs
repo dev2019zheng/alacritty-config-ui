@@ -6,5 +6,7 @@ pub mod config_graph;
 pub mod config_types;
 #[path = "../../../src-tauri/src/dto.rs"]
 pub mod dto;
+#[path = "../../../src-tauri/src/state.rs"]
+pub mod state;
 #[path = "../../../src-tauri/src/theme_catalog/mod.rs"]
 pub mod theme_catalog;

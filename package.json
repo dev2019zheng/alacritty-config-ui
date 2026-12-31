@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "test": "node scripts/test-ui-tokens.mjs && node scripts/test-colors-themes.cjs && node tests/f2-settings.cjs && node tests/store-draft.cjs && node tests/runtime-compare.cjs && node docs/prototype/smoke-test.cjs && node tests/ui-preferences.cjs"
+    "test": "node scripts/test-ui-tokens.mjs && node scripts/test-colors-themes.cjs && node tests/f2-settings.cjs && node tests/store-draft.cjs && node tests/runtime-compare.cjs && node docs/prototype/smoke-test.cjs && node tests/ui-preferences.cjs && node tests/v13-store.cjs && node tests/v13-input-gate.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
@@ -41,6 +41,7 @@
     "@types/react": "^18.3.24",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^5.0.2",
+    "react-test-renderer": "18.3.1",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.9.2",
     "vite": "^7.1.5"

@@ -537,7 +537,7 @@ fn binding_partitions(
     Ok(writes)
 }
 
-fn patch_draft(graph: &ConfigGraph) -> Result<Documents> {
+pub(super) fn patch_draft(graph: &ConfigGraph) -> Result<Documents> {
     let mut staged = graph.staged.clone();
     let old = serde_json::to_value(&graph.baseline)?;
     let new = serde_json::to_value(&graph.merged)?;
@@ -646,7 +646,20 @@ pub fn backups(graph: &ConfigGraph) -> Vec<String> {
         let path = entry.path();
         if path.extension().is_some_and(|v| v == "json")
             && let Ok(raw) = fs::read_to_string(&path)
-            && serde_json::from_str::<Backup>(&raw).is_ok_and(|b| b.root == graph.root_path)
+            && serde_json::from_str::<Backup>(&raw).is_ok_and(|b| {
+                b.root == graph.root_path
+                    && !b.files.iter().any(|entry| {
+                        entry.previous.is_some()
+                            && entry
+                                .path
+                                .components()
+                                .any(|part| part.as_os_str() == ".alacritty-config-ui-auto")
+                            && entry
+                                .path
+                                .file_name()
+                                .is_some_and(|name| name == "light.toml" || name == "dark.toml")
+                    })
+            })
         {
             files.push(path.to_string_lossy().into_owned());
         }
@@ -703,8 +716,21 @@ fn ensure_unchanged(originals: &Documents) -> Result<()> {
     Ok(())
 }
 
-fn transaction(graph: &ConfigGraph, originals: &Documents, outputs: &Documents) -> Result<()> {
+pub(super) fn transaction(
+    graph: &ConfigGraph,
+    originals: &Documents,
+    outputs: &Documents,
+) -> Result<()> {
+    graph.verify_aliases()?;
     ensure_unchanged(originals)?;
+    for path in originals.keys() {
+        if let Some(expected) = graph.identities.get(path) {
+            ensure!(
+                &super::root_identity(path)? == expected,
+                "configuration file identity changed; reload before continuing"
+            );
+        }
+    }
     let mut changes = outputs
         .iter()
         .filter(|(path, next)| originals.get(*path) != Some(*next))
@@ -726,6 +752,7 @@ fn transaction(graph: &ConfigGraph, originals: &Documents, outputs: &Documents) 
             .parent()
             .context("configuration has no parent directory")?;
         fs::create_dir_all(parent)?;
+        super::revision::writable_identity(path)?;
         let meta = fs::metadata(path).ok().map(|m| m.permissions());
         let raw = value
             .as_ref()
@@ -746,6 +773,10 @@ fn transaction(graph: &ConfigGraph, originals: &Documents, outputs: &Documents) 
     // Write recovery manifest privately before changing a single configuration.
     let dir = backup_dir(graph);
     fs::create_dir_all(&dir)?;
+    ensure!(
+        super::normalized(&dir)? == dir,
+        "backup directory cannot be a symbolic link"
+    );
     let manifest = Backup {
         root: graph.root_path.clone(),
         files: prepared
@@ -768,17 +799,43 @@ fn transaction(graph: &ConfigGraph, originals: &Documents, outputs: &Documents) 
         let (path, staging, _) = &prepared[completed];
         // detect changes during commit for the target not yet replaced
         let result = (|| -> Result<()> {
+            graph.verify_aliases()?;
             ensure!(
                 disk_read(path)? == originals.get(path).cloned().flatten(),
                 "configuration changed on disk: {}",
                 path.display()
             );
-            fs::rename(staging, path)
-                .with_context(|| format!("failed to replace {}", path.display()))
+            super::revision::writable_identity(path)?;
+            if let Some(expected) = graph.identities.get(path) {
+                ensure!(
+                    &super::root_identity(path)? == expected,
+                    "configuration target identity changed"
+                );
+            }
+            if originals.get(path).is_some_and(Option::is_none) {
+                // Atomic no-clobber creation: a concurrent file must never be overwritten.
+                fs::hard_link(staging, path).with_context(|| {
+                    format!("failed to install new configuration {}", path.display())
+                })?;
+                let _ = fs::remove_file(staging);
+                Ok(())
+            } else {
+                fs::rename(staging, path)
+                    .with_context(|| format!("failed to replace {}", path.display()))
+            }
         })();
         if let Err(error) = result {
             let mut failures = Vec::new();
             for (path, _, rollback) in prepared[..completed].iter().rev() {
+                if disk_read(path).ok().as_ref() != outputs.get(path)
+                    || super::revision::writable_identity(path).is_err()
+                {
+                    failures.push(format!(
+                        "{} changed during rollback; preserve external edit",
+                        path.display()
+                    ));
+                    continue;
+                }
                 if let Err(err) = match rollback {
                     Some(rollback) => fs::rename(rollback, path),
                     None => fs::remove_file(path),
@@ -844,6 +901,7 @@ pub fn restore(graph: &mut ConfigGraph, path: &Path) -> Result<()> {
     );
     next.merged = next.baseline.clone();
     next.dirty = true;
+    next.draft_counter = graph.draft_counter.wrapping_add(1);
     *graph = next;
     Ok(())
 }
@@ -852,6 +910,14 @@ pub fn save(graph: &mut ConfigGraph) -> Result<()> {
     ensure!(
         !graph.read_only,
         "configuration is read-only; create a user copy first"
+    );
+    graph.verify_revision(&graph.revision())?;
+    ensure!(
+        graph.references.iter().all(|r| matches!(
+            r.status,
+            super::ImportStatus::Loaded | super::ImportStatus::Missing
+        )),
+        "configuration contains incomplete imports; resolve in Doctor before saving"
     );
     graph.validate(&graph.merged)?;
     let outputs = patch_draft(graph)?;
@@ -867,6 +933,13 @@ pub fn save(graph: &mut ConfigGraph) -> Result<()> {
         }
     }
     let expected = collect(&graph.root_path, &outputs, originals.clone())?;
+    ensure!(
+        graph
+            .shared_sources
+            .iter()
+            .all(|p| expected.order.contains(p)),
+        "shared baseline cannot be removed or rebound"
+    );
     let intended = serde_json::to_value(&graph.merged)?;
     let effective = serde_json::to_value(&expected.merged)?;
     let mut differences = Vec::new();
@@ -885,8 +958,9 @@ pub fn save(graph: &mut ConfigGraph) -> Result<()> {
             .join(", ")
     );
     transaction(graph, &originals, &outputs)?;
-    let mut loaded = ConfigGraph::load(&graph.root_path)?;
+    let mut loaded = ConfigGraph::load(&graph.requested_root)?;
     loaded.protected = graph.protected.clone();
+    loaded.protect_shared_files(graph.shared_sources.iter().cloned())?;
     ensure!(
         loaded.merged == expected.merged,
         "configuration changed during save; reload before continuing"

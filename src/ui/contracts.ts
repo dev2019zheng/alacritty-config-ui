@@ -1,3 +1,4 @@
+import type {ReactNode} from "react";
 import type { ConfigStateDto, EditorConfig, ThemeEntryDto } from "../types/config";
 
 export type PageId = "themes" | "colors" | "window" | "font" | "terminal" | "config";
@@ -26,6 +27,10 @@ export interface PageProps {
   runtime: RuntimeInfo | null;
   busy: boolean;
   invalid: (field: string, invalid: boolean) => void;
+  configurationTools?:ReactNode;
+  autoThemePanel?:ReactNode;
+  autoManaged?:boolean;
+  autoDraftDirty?:boolean;
 }
 
 export interface PreviewProps {

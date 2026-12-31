@@ -37,8 +37,8 @@ export function listSystemFontFaces() {
 export function createConfig(path: string) {
   return call<ConfigStateDto>("create_config", { path });
 }
-export function copyToUser(path: string) {
-  return call<ConfigStateDto>("copy_to_user", { path });
+export function copyToUser(path: string,merged?:EditorConfig) {
+  return call<ConfigStateDto>("copy_to_user", { path,merged:merged??null });
 }
 export function restoreBackup(backupPath: string) {
   return call<ConfigStateDto>("restore_backup", { backupPath });
@@ -48,6 +48,10 @@ const demoRootPath = "/Users/demo/.config/alacritty/alacritty.toml";
 let mockState:ConfigStateDto;
 let mockThemes:ThemeEntryDto[];
 let mockSaved:ConfigStateDto;
+
+export function setEditorActivity(busy:boolean) {
+  return call<ConfigStateDto|null>("set_editor_activity",{busy});
+}
 
 export function loadDefaultConfig() {
   return call<ConfigStateDto>("load_default_config");
@@ -213,6 +217,7 @@ function createMockState(rootPath: string): ConfigStateDto {
 
   return {
     merged,
+    revision:{rootIdentity:{canonicalPath:rootPath,fileIdentity:null},epoch:"development-demo",draftRevision:"development-demo",snapshotHashes:{}},
     rootPath,
     basePath,
     activeThemePath,

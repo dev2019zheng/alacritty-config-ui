@@ -1,6 +1,6 @@
 # 功能追踪与验收标准
 
-状态：PRD v1.3 Approved，原有 85 项与新增 38 项合计 123 项；新增全为 Not run，既有证据与缺口以 [VERIFICATION.md](VERIFICATION.md) 为准。每行在开发阶段必须有实际通过证据。表中“现有/退化”来自 v0.2.2 当前源码及 legacy 对照，**不是运行验收结论**。优先级 P0 = 发布阻断，P1 = 本次交付项；所有本次项都须完成，不将 P1 当作可以留空或延期的占位。测试应用与 Alacritty 使用隔离测试目录及临时文件，不操作维护者真配置。
+状态：PRD v1.3 Approved，原有 85 项与新增 38 项合计 123 项；新增全为 Not run，既有证据与缺口以 [VERIFICATION.md](VERIFICATION.md) 为准。R5 CI 重复实测 Linux X11 Alacritty 0.17 兼容/严格默认两种策略各 10 轮同一终端、Profiles 注册/草稿切换/独立保存/启动及 Doctor 真实预览、过期拒绝、显式 Save、缺失导入零写与恢复的部分成功场景；实际独立深复制和副本 Save 通过，解除登记 UI 完成后只读 WebDriver stale，后续副本文件保护断言/共享/portable/Default 生命周期未执行；未验收的流程、旧版本及各平台不视为通过。全部 38 新增完整状态仍 Not run。每行在开发阶段必须有实际通过证据。表中“现有/退化”来自 v0.2.2 当前源码及 legacy 对照，**不是运行验收结论**。优先级 P0 = 发布阻断，P1 = 本次交付项；所有本次项都须完成，不将 P1 当作可以留空或延期的占位。测试应用与 Alacritty 使用隔离测试目录及临时文件，不操作维护者真配置。
 
 ## 1. 全局与主题（P0）
 
@@ -135,18 +135,18 @@
 | DC10 | 迁移取消、碰撞、路径逃逸、不可读、CLI 缺失/异常/超时/输出坏/中断，原件目标不变，重试另存成功，只有明确 Open 才激活。 | Not run |
 | DC11 | 原生 Light/Dark×EN/ZH、键盘/窄窗/空态/取消/过期/加载/错误及辅助技术。 | Not run |
 | DC12 | 离线、配额、取消、安全日志；实际携带敏感 env/命令，证明检查不执行配置脚本；原生 CI 和三平台验收。 | Not run |
-| AUTO01 | 默认手动关闭监听，UI 明暗不触发 Save/终端文件写入。 | Not run |
+| AUTO01 | 默认手动关闭监听，跟随系统默认为严格模式（兼容 Root mtime 关闭），UI 明暗不触发 Save/终端文件写入；升级旧策略/新建/导入 Profile 不继承 opt-in。 | Not run |
 | AUTO02 | 两槽选择、预览、草稿、取消零磁盘变化；非活动槽保存不更新 active。 | Not run |
-| AUTO03 | 首次授权准确路径/diff/备份，事务只写管理文件及精确 import；原 base/theme/preset/绑定/非颜色 hash 不变。 | Not run |
-| AUTO04 | 真实 OS Light↔Dark ≥10 轮；去重/防抖/原子替换，现有与新 terminal 实际效果。 | Not run |
-| AUTO05 | 无 IPC、live reload 关闭、CLI 未安装；区分磁盘与终端确认，重启指引正确，不擅改 reload。 | Not run |
-| AUTO06 | Root 颜色覆盖、legacy imports、混合主题、相对路径、循环/缺失/Nix symlink/只读/多 Profile 共用冲突安全拒绝，Doctor 可定位。 | Not run |
-| AUTO07 | dirty/Save/恢复操作期间暂停最新事件，恢复后只应用最终期望，草稿不丢失。 | Not run |
-| AUTO08 | 外部编辑、权限失败、中断、并发实例/重复事件不抢写，保留最后成功颜色，可恢复。 | Not run |
-| AUTO09 | 暂停保持 active，恢复复验；恢复启用前配色/保留当前并解除管理两分支、外部冲突保护。 | Not run |
+| AUTO03 | 首次授权准确路径/diff/备份，事务只写管理文件及精确 import；原 base/theme/preset/绑定/非颜色 hash 不变。兼容通知须独立明确确认已验证 Root 路径及仅 mtime 副作用，默认不触碰 Root。 | Not run |
+| AUTO04 | 真实 OS Light↔Dark ≥10 轮；默认严格模式首次设置后完整退出/重启受影响 Alacritty 进程一次，后续每次只替换 active、Root SHA/身份/权限/mtime 不变；兼容 opt-in 分支须证明启用 import 前已运行的同一实际目标进程/窗口不重启并真实切换 ≥10 轮，每次仅 Root mtime 通知、其 bytes/身份/权限等不变；重复/同色去重，无额外通知。0.16+ 仅准确目标窗口只读 IPC/可复核观察，0.15.1 实际终端观察；不以全局或其他窗口值冒充。 | Not run |
+| AUTO05 | 无 IPC、live reload 关闭、CLI 未安装；区分系统/磁盘/兼容通知/准确终端确认，未经证据不宣称生效。live reload off 无 mtime 通知、不擅改开关；首次严格模式完整重启指引，不仅新开同一进程窗口，不自动关闭或启动终端。 | Not run |
+| AUTO06 | Root 颜色覆盖、legacy imports、混合主题、相对路径、循环/缺失/Nix symlink/只读/多 Profile 共用冲突安全拒绝，Doctor 可定位；兼容通知前必须核验 Root 所有权、规范路径、真实文件身份与安全权限，任何危险链接/歧义拒绝。 | Not run |
+| AUTO07 | dirty/Save/恢复操作期间暂停最新系统事件，恢复后只应用最终期望，草稿不丢失；未成功提交 active 内容变化、仅预览/非活动槽/重复事务不触碰 Root mtime。 | Not run |
+| AUTO08 | 外部编辑、权限失败、中断、并发实例/重复事件不抢写，保留最后成功颜色，可恢复；兼容模式 Root 已变/身份冲突/通知失败时不重写、不替换不安全路径，清晰区分 active 已保存与通知失败/原生未知，不伪成功。核对 Root SHA256、inode 或文件 ID、权限及 mtime。 | Not run |
+| AUTO09 | 暂停保持 active，恢复复验；恢复启用前配色/保留当前并解除管理两分支、外部冲突保护；撤回兼容通知后继续严格模式，下次真实变化只更新 active，不更新 Root mtime。 | Not run |
 | AUTO10 | 前台默认、托盘与登录启动独立 opt-in、Quit/禁用/卸载清理、重启补偿，不残留未经授权监听。 | Not run |
-| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；0.17 主验收以及 0.16.1/0.15.1 回归；不可支持的环境明确降级。 | Not run |
-| AUTO12 | 双语、两种外壳主题、键盘、状态/错误/取消，真实系统/期望/磁盘/已验证区别；无网络/遥测。 | Not run |
+| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；严格/兼容通知 0.17 主验收、0.16.1/0.15.1 回归；使用真实准确目标终端而非模拟、全局或未确认窗口值；不可支持的环境明确降级。 | Not run |
+| AUTO12 | 双语、两种外壳主题、键盘、状态/错误/取消，真实系统/期望/磁盘/兼容通知/准确终端已验证状态区别；兼容开关明确仅 mtime、默认关闭与可撤回；无网络/遥测/写 IPC。 | Not run |
 | PRF01 | Default 固定置顶且不可移除/改名/任意换绑（UI 与后端双重保护，清单损坏/restart 仍保留）；按三版本/平台发现实际路径；无文件显示内置值，只有显式确认才创建；只读/损坏交 Doctor、不自动修复；选择器搜索、键盘、明暗双语、窄窗、重启恢复。 | Not run |
 | PRF02 | 新建空白、登记既有、重名/别名/缺失/权限异常处理，外部 hash 不变。 | Not run |
 | PRF03 | 复杂图深拷贝（嵌套、相对/绝对、重复、特殊字符、TOML1.1/旧版、未知/注释）；只改副本；失败清掉 staging 不注册。 | Not run |

@@ -1,0 +1,44 @@
+/* The legacy filepath percentage cap is relative to the *nested* selector,
+   not the toolbar. Give this flex item its own responsive width and let only
+   the name truncate; lock/chevron and the popup remain accessible. */
+.profile-selector{position:relative;flex:0 1 clamp(108px,16vw,184px);width:clamp(108px,16vw,184px);min-width:88px}
+.toolbar .profile-selector>.filepath{width:100%;max-width:none;min-width:0;justify-content:flex-start}
+.toolbar .profile-selector>.filepath>span{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toolbar .profile-selector>.filepath>svg:last-child{display:block;flex:none}
+.profile-popup{position:absolute;top:calc(100% + 6px);left:0;width:min(310px,80vw);z-index:120;background:var(--raised);border:1px solid var(--line);border-radius:9px;padding:8px;box-shadow:0 8px 24px #0002}
+.profile-search{display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:0 6px}
+.profile-search input{width:100%;min-width:0;border:1px solid var(--stroke);border-radius:6px;background:var(--input);padding:6px}
+.profile-options{display:flex;flex-direction:column;max-height:300px;overflow:auto}
+.profile-options button{justify-content:space-between;text-align:left;gap:10px;width:100%;min-width:0}
+.profile-options button>span{display:flex;align-items:center;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.profile-options button>small{color:var(--secondary);white-space:normal;text-align:right}
+.profile-options button.active{background:var(--selected);color:var(--accent);font-weight:650}
+.profile-manage-link{border-top:1px solid var(--line);margin-top:5px;width:100%;justify-content:flex-start;color:var(--accent)}
+.profile-manager{padding:16px 0;border-top:1px solid var(--line);margin:12px 0}
+.profile-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.profile-heading h2{font-size:16px;margin-bottom:4px}
+.profile-actions{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.profile-actions>.button{font-size:12px}
+.profile-table{display:grid}
+.profile-row{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.profile-row-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+.profile-row-name .profile-name{padding:0;min-height:26px;color:var(--accent);font-weight:650;white-space:normal;text-align:left}
+.profile-row-name .profile-name svg{width:14px;height:14px}
+.profile-row-name>small{flex:0 1 100%;overflow-wrap:anywhere;color:var(--secondary);font-size:12px}
+.profile-row-name>small:first-of-type{font-family:ui-monospace,monospace}
+.profile-modal{background:var(--raised);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:20px;width:min(560px,calc(100vw - 40px));max-height:calc(100vh - 40px);overflow:auto;box-shadow:0 12px 40px #0003}
+.profile-modal::backdrop{background:#0006}
+.profile-modal-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.profile-modal-title h2{font-size:17px}
+.profile-modal form{display:grid;gap:12px}
+.profile-modal label:not(.profile-checkbox){display:grid;gap:6px}
+.profile-modal input:not([type=checkbox]),.profile-modal textarea{border:1px solid var(--stroke);border-radius:6px;background:var(--input);padding:7px 9px;width:100%;min-width:0}
+.profile-path-input{display:flex;gap:6px}
+.profile-checkbox{display:flex;gap:8px;align-items:flex-start}
+.profile-modal [role=alert],.profile-manager [role=alert]{color:var(--danger);overflow-wrap:anywhere}
+.modal-actions{margin-top:12px;justify-content:flex-end}
+.profile-review{display:grid;gap:5px;overflow-wrap:anywhere}
+.profile-review dt{font-weight:650}
+.profile-review dd{margin:0 0 7px;color:var(--secondary);white-space:pre-wrap}
+
+.profile-group-label{color:var(--secondary);font-size:11px;padding:8px 8px 4px}

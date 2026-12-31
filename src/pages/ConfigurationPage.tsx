@@ -7,7 +7,7 @@ import {compareRuntimeSection} from "./runtime-compare";
 import {getRuntimeConfig, listRuntimeSockets, isTauriRuntime, type RuntimeComparison} from "../lib/commands";
 
 const tomlFilters = [{name:"TOML", extensions:["toml"]}];
-export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch}: PageProps) {
+export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch,configurationTools,autoManaged,autoDraftDirty}: PageProps) {
   const store = useConfigStore();
   const [executable,setExecutable]=useState("");
   const [socket,setSocket]=useState("");
@@ -23,6 +23,7 @@ export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch}
   const restoreDialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{if(restorePath&&!restoreDialog.current?.open)restoreDialog.current?.showModal();else if(!restorePath&&restoreDialog.current?.open)restoreDialog.current.close();},[restorePath]);
   const readOnly=config.readOnly;
+  const importLocked=readOnly||!!autoManaged||!!autoDraftDirty;
   const imports=config.merged.general.import;
   const pendingBindings=!!savedConfig&&(JSON.stringify(savedConfig.keyboard.bindings)!==JSON.stringify(config.merged.keyboard.bindings)||JSON.stringify(savedConfig.mouse.bindings)!==JSON.stringify(config.merged.mouse.bindings));
   async function pick(kind:"base"|"theme"|"copy"|"import"|"executable") {
@@ -54,6 +55,7 @@ export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch}
   }
   return <div className="config-content">
     <div className="pagehead"><div><h1>{t("Configuration","配置管理")}</h1><p>{t("Files, imports, backups and runtime.","文件、导入、备份与运行环境。")}</p></div></div>
+    {configurationTools}
     <section className="section"><h2>{t("Configuration files","配置文件")}</h2>
       {([
         {en:"Root",zh:"根配置",path:config.rootPath,kind:null,info:config.files?.root},
@@ -62,28 +64,29 @@ export function ConfigurationPage({config, savedConfig, busy, t, runtime, patch}
       ] as const).map(({en,zh,path,kind,info})=>
         <div className="row" key={en}><div><label>{t(en,zh)}</label><div className="mono muted" style={{overflowWrap:"anywhere"}}>{path||t("Not assigned · root file","未分配 · 使用根配置")}</div>
         {info&&<small className="muted">{info.staged?t("Prepared · not yet saved","已准备 · 尚未保存"):info.exists?info.writable?t("Writable","可写"):t("Read-only","只读"):t("File missing","文件缺失")}</small>}</div>
-        <div className="control">{kind&&<button className="outline" disabled={busy||readOnly||pendingBindings} onClick={()=>void pick(kind)}><FolderOpen size={16}/>{t("Choose","选择")}</button>}</div></div>)}
+        <div className="control">{kind&&<button className="outline" disabled={busy||importLocked||pendingBindings} onClick={()=>void pick(kind)}><FolderOpen size={16}/>{t("Choose","选择")}</button>}</div></div>)}
       {readOnly&&<div className="notice">{t("System configuration is read-only. Create a user copy to edit.","系统配置为只读。请复制到用户目录后编辑。")} <button className="outline" disabled={busy} onClick={()=>void pick("copy")}>{t("Create user copy","创建用户副本")}</button></div>}
       {(config.warnings??[]).map((warning,index)=><p className="notice" key={index}>{warning}</p>)}
       {store.themeDiagnostics.length>0&&<details className="advanced"><summary>{t("Theme diagnostics","主题诊断")} ({store.themeDiagnostics.length})</summary>{store.themeDiagnostics.map((message,index)=><p className="notice" key={index}>{message}</p>)}</details>}
     </section>
     <section className="section"><h2>{t("Imports","导入顺序")}</h2>
+      {(autoManaged||autoDraftDirty)&&<p className="notice">{t("Automatic theme owns these imports. Save or discard the theme draft, and disable Follow system before editing imports.","自动主题管理这些导入。先保存或放弃主题草稿，关闭跟随系统后再编辑导入。")}</p>}
       {pendingBindings&&<p className="notice">{t("Save or undo binding edits before changing the import order to preserve original file ownership.","请先保存或撤销绑定修改，再调整导入顺序，以保留原文件归属。")}</p>}
       {imports.length===0&&<p className="muted">{t("No additional imports.","没有额外导入。")}</p>}
       {imports.map((path,index)=><div className="row" key={`${index}-${path}`}><code style={{overflowWrap:"anywhere"}}>{path}</code><div className="control">
-        <button title={t("Move up","上移")} aria-label={t("Move up","上移")} disabled={busy||readOnly||pendingBindings||index===0} onClick={()=>move(index,-1)}><ArrowUp size={16}/></button>
-        <button title={t("Move down","下移")} aria-label={t("Move down","下移")} disabled={busy||readOnly||pendingBindings||index===imports.length-1} onClick={()=>move(index,1)}><ArrowDown size={16}/></button>
-        <button title={t("Remove import","删除导入")} aria-label={t("Remove import","删除导入")} disabled={busy||readOnly||pendingBindings} onClick={()=>patch(d=>{d.general.import.splice(index,1)})}><Trash2 size={16}/></button>
+        <button title={t("Move up","上移")} aria-label={t("Move up","上移")} disabled={busy||importLocked||pendingBindings||index===0} onClick={()=>move(index,-1)}><ArrowUp size={16}/></button>
+        <button title={t("Move down","下移")} aria-label={t("Move down","下移")} disabled={busy||importLocked||pendingBindings||index===imports.length-1} onClick={()=>move(index,1)}><ArrowDown size={16}/></button>
+        <button title={t("Remove import","删除导入")} aria-label={t("Remove import","删除导入")} disabled={busy||importLocked||pendingBindings} onClick={()=>patch(d=>{d.general.import.splice(index,1)})}><Trash2 size={16}/></button>
       </div></div>)}
-      <div className="row"><input type="text" aria-label={t("Import path","导入路径")} placeholder="extra.toml" value={importPath} onChange={event=>setImportPath(event.target.value)} disabled={readOnly||busy}/><div className="control"><button className="outline" disabled={busy||readOnly||pendingBindings} onClick={()=>void pick("import")}><FolderOpen size={16}/></button><button className="outline" disabled={!importPath.trim()||busy||readOnly||pendingBindings} onClick={addImport}><Plus size={16}/>{t("Add","添加")}</button></div></div>
+      <div className="row"><input type="text" aria-label={t("Import path","导入路径")} placeholder="extra.toml" value={importPath} onChange={event=>setImportPath(event.target.value)} disabled={importLocked||busy}/><div className="control"><button className="outline" disabled={busy||importLocked||pendingBindings} onClick={()=>void pick("import")}><FolderOpen size={16}/></button><button className="outline" disabled={!importPath.trim()||busy||importLocked||pendingBindings} onClick={addImport}><Plus size={16}/>{t("Add","添加")}</button></div></div>
       {importError&&<p role="alert" className="error">{importError}</p>}
     </section>
     <section className="section"><h2>{t("Save & recovery","保存与恢复")}</h2>
-      <div className="row"><label htmlFor="live-reload">{t("Live config reload","实时配置重载")}</label><input id="live-reload" type="checkbox" checked={config.merged.general.live_config_reload} disabled={busy||readOnly} onChange={e=>patch(d=>{d.general.live_config_reload=e.target.checked})}/></div>
+      <div className="row"><label htmlFor="live-reload">{t("Live config reload","实时配置重载")}</label><input id="live-reload" type="checkbox" checked={config.merged.general.live_config_reload} disabled={busy||readOnly||!!autoDraftDirty} onChange={e=>{const checked=e.target.checked;patch(d=>{d.general.live_config_reload=checked});}}/></div>
       <div className="row"><span>{t("Last successful save","上次成功保存")}</span><span className="muted">{store.lastSavedAt?new Date(store.lastSavedAt).toLocaleString():t("None in this session","本次会话尚未保存")}</span></div>
       <div className="row"><span>{t("Pending changes","待保存变更")}</span><span className="muted">{dirtySections.length ? dirtySections.join(", ") : config.dirty ? t("File paths or imports","文件路径或导入") : t("None","无")}</span></div>
       {dirtySections.length>0&&<details className="advanced"><summary>{t("View changes","查看差异")}</summary><div className="advanced-body">{dirtySections.map(key=><div key={key}><h3>{key}</h3><pre className="mono" style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(savedConfig?.[key],null,2)}{"\n→\n"}{JSON.stringify(config.merged[key],null,2)}</pre></div>)}</div></details>}
-      {(config.backups??[]).length===0?<p className="muted">{t("No backups available yet.","暂无备份。")}</p>:config.backups.map(path=><div className="row" key={path}><code className="mono" style={{overflowWrap:"anywhere"}}>{path}</code><button className="outline" disabled={busy||readOnly} onClick={()=>setRestorePath(path)}>{t("Restore","恢复")}</button></div>)}
+      {(config.backups??[]).length===0?<p className="muted">{t("No backups available yet.","暂无备份。")}</p>:config.backups.map(path=><div className="row" key={path}><code className="mono" style={{overflowWrap:"anywhere"}}>{path}</code><button className="outline" disabled={busy||importLocked} onClick={()=>setRestorePath(path)}>{t("Restore","恢复")}</button></div>)}
     </section>
     <section className="section"><h2>Alacritty</h2>
       <div className="row"><span>{t("Installed version","安装版本")}</span><strong>{runtime?.version??t("Not detected","未探测")}</strong></div>
