@@ -1,6 +1,6 @@
 # Linux native GUI smoke (CI only)
 
-The dedicated `Native Linux GUI smoke` workflow uses the documented [Tauri WebDriver CI setup](https://v2.tauri.app/develop/tests/webdriver/ci/) with a pinned stable `tauri-driver 2.2.0` and the distribution's matching WebKitGTK driver. It builds the **production** Tauri app (`--no-bundle`, not the Vite browser demo) and stages the pinned 174 bundled themes adjacent to the executable, as the portable Linux build does. The runner installs the real Alacritty 0.17.0 crate using its locked dependencies, X11 enabled.
+The dedicated `Native Linux GUI smoke` workflow uses the documented [Tauri WebDriver CI setup](https://v2.tauri.app/develop/tests/webdriver/ci/) with a pinned stable `tauri-driver 2.2.0` and the distribution's matching WebKitGTK driver. It builds the **production** Tauri app (`--no-bundle`, not the Vite browser demo) and stages the pinned 174 bundled themes adjacent to the executable, as the portable Linux build does. The runner installs the real Alacritty 0.17.0 crate using its locked dependencies, X11 enabled. The runner installs `libxkbcommon-x11-0` and `libxkbcommon-x11-dev` and checks both dynamic library names with `ctypes.CDLL` before compiling; Alacritty loads this X11 keyboard library at runtime, so successful compilation alone is not sufficient.
 
 The Python test uses only the standard library and W3C WebDriver HTTP. It checks:
 
@@ -30,4 +30,4 @@ GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
     --alacritty "$(command -v alacritty)" --artifacts native-smoke-artifacts
 ```
 
-The workflow is a targeted regression and does not certify all 85 acceptance IDs, macOS/Windows GUI behavior, Wayland, actual scrolling or font rasterization. **Status on creation: Not run**. Python syntax, command entry-point help and workflow structure are checked locally; this cloud sandbox cannot create X11 or Unix sockets. Only a successful run on a real CI runner may be recorded as actual native GUI/IPC evidence.
+The workflow is a targeted regression and does not certify all 85 acceptance IDs, macOS/Windows GUI behavior, Wayland, actual scrolling or font rasterization. On head `6a26707`, real Linux production GUI passed first launch, guided tour, theme copy/save/reload and import/preset hashes, but the separate Alacritty process panicked because the X11 keyboard library was missing; IPC was not reached. See [verification](../../docs/VERIFICATION.md) for current evidence. Python syntax, command entry-point help and workflow structure are checked locally; this cloud sandbox cannot create X11 or Unix sockets. Only actual runner evidence counts toward native GUI/IPC acceptance.

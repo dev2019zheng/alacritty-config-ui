@@ -368,9 +368,28 @@ def query_real_runtime(executable: Path, path: Path, env: dict[str, str]):
     return json.loads(result.stdout)
 
 
+def require_terminal_alive(terminal: subprocess.Popen, phase: str, artifacts: Path) -> None:
+    exit_code = terminal.poll()
+    if exit_code is None:
+        return
+    # This file belongs exclusively to the isolated synthetic smoke process.
+    # Bounded tail prevents a verbose terminal from flooding the CI failure log.
+    try:
+        with (artifacts / "alacritty.log").open("rb") as log:
+            size = log.seek(0, os.SEEK_END)
+            log.seek(max(0, size - 8192))
+            tail = log.read(8192).decode("utf-8", errors="replace")
+    except OSError as exc:
+        tail = f"<unable to read synthetic terminal log: {exc}>"
+    raise AssertionError(
+        f"Actual Alacritty exited before {phase} (exit code {exit_code}). "
+        f"Last 8192 bytes of synthetic terminal log:\n{tail or '<empty>'}"
+    )
+
+
 def runtime_smoke(wd, executable, socket_path, env, root, files, terminal, artifacts):
     def ready():
-        check(terminal.poll() is None, "Actual Alacritty exited before creating IPC socket")
+        require_terminal_alive(terminal, "creating IPC socket", artifacts)
         try:
             return stat.S_ISSOCK(socket_path.stat().st_mode)
         except FileNotFoundError:
@@ -380,7 +399,7 @@ def runtime_smoke(wd, executable, socket_path, env, root, files, terminal, artif
     # This is an independent, read-only CLI request to the same explicitly selected
     # server. The marker is an override on the isolated process only.
     def read_ready():
-        check(terminal.poll() is None, "Actual Alacritty exited before responding to IPC")
+        require_terminal_alive(terminal, "responding to IPC", artifacts)
         try:
             return query_real_runtime(executable, socket_path, env)
         except (AssertionError, ValueError, subprocess.TimeoutExpired):
