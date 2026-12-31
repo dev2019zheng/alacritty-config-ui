@@ -13,11 +13,13 @@
 - **D（真实 Driver.js React fixture）**：首次邀请、1/5–5/5、Back、Done、Skip、关闭、Escape、遮罩退出、重开、焦点恢复、切页回原位置、偏好重载、折叠预览备用锚点通过；未触发 fixture 写入。
 
 - **R1（第一次实际 GitHub PR CI，2026-12-30）**： [PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 初始 head `355b7fae908077a17491e14873bb03b6d6e36b5a`。[常规 CI / macOS verify](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52784009964/job/163398076206) 的 npm 安装、版本检查、typecheck、前端回归、build 和 Rust fmt 均通过；Clippy 因 `runtime.rs:378` macOS 条件编译后 `unused_mut`（`-D warnings`）失败，后续 cargo test 和三平台 package smoke 跳过。[Linux GUI smoke](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52784010073/job/163398100395) 成功构建实际 production Tauri release binary，真实窗口载入隔离配置与全部 174 预设；五步引导完成且文件哈希/草稿不变，选择主题即启用 Save。随后旧断言直接比较容器 `innerText` 失败，下载的诊断 `page.txt` 显示 `Theme not saved`（具体瞬时差异未记录）；真实复制/保存、重载、Alacritty IPC 未执行。以上是部分证据，不能视为整项 Pass。
-- **R2（修复轮）**：修正 macOS socket 目录迭代，保持各平台扫描规则和 `-D warnings`；Linux 烟测从精确状态 label 的 `textContent.trim()` 与 Save 状态联合轮询，超时输出实际 DOM/窗口信息，保留全部哈希、直接保存、重载、真实 IPC 检查；补充首次邀请与 Guide 入口可见性、邀请消失的检查。实现 PRD 的上次页面偏好（过滤非法值，仅用户主动导航、非导览临时路由；不恢复草稿），独立预览的双语等待状态、文档语言和标题（原生标题权限仅限 `terminal-preview`），以及亮色主题卡悬停小字使用既有 secondary token。修复轮 `npm ci --cache /tmp/alacritty-npm-cache`、`npm run typecheck`、`npm test`（7 组，26 项对比度检查、页面偏好回归）、`npm run build` 均通过；Python smoke AST/CLI 和状态轮询正反例、Rustfmt、提取的真实 socket 目录构造在 Linux/模拟 macOS cfg 的严格 Clippy 与目录规则专项验证通过。当前工作环境缺失原生依赖/图形后端与完整 Chromium 可执行文件，未重跑真实 GUI 或 macOS Tauri crate；真实重启、预览窗口标题、悬停视觉仍待原生检查。新 head 须重新跑两个 CI，不能将 R1 证据自动移植为修复轮通过。
+- **R2（修复轮）**：修正 macOS socket 目录迭代，保持各平台扫描规则和 `-D warnings`；Linux 烟测从精确状态 label 的 `textContent.trim()` 与 Save 状态联合轮询，超时输出实际 DOM/窗口信息，保留全部哈希、直接保存、重载、真实 IPC 检查；补充首次邀请与 Guide 入口可见性、邀请消失的检查。实现 PRD 的上次页面偏好（过滤非法值，仅用户主动导航、非导览临时路由；不恢复草稿），独立预览的双语等待状态、文档语言和标题（原生标题权限仅限 `terminal-preview`），以及亮色主题卡悬停小字使用既有 secondary token。修复轮 `npm ci --cache /tmp/alacritty-npm-cache`、`npm run typecheck`、`npm test`（7 组，26 项对比度检查、页面偏好回归）、`npm run build` 均通过；Python smoke AST/CLI 和状态轮询正反例、Rustfmt、提取的真实 socket 目录构造在 Linux/模拟 macOS cfg 的严格 Clippy 与目录规则专项验证通过。当前工作环境缺失原生依赖/图形后端与完整 Chromium 可执行文件，未重跑真实 GUI 或 macOS Tauri crate；真实重启、预览窗口标题、悬停视觉仍待原生检查。修复提交 `dd635066f43a1d377e58f7564f7d5643f01a4ade` 在 [macOS CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52889879784/job/163739032816) 的 npm 全套、Rust fmt 和严格 Clippy 均通过；Rust 单测试 38 Pass、4 Fail、1 Ignored，四个失败均是 `/var/...` 与规范化后的 `/private/var/...` 路径比较（同一物理文件），其中实际 socket 测试通过，后续核心/打包 job 跳过。[Linux 原生 smoke](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52889879820/job/163739033119) 实际生产构建、首次内联邀请与 Guide 标签可见、五步导览无文件变动、选择主题立即启用 Save 与精确状态、确认复制及真实保存均已执行；但是保存后 root import 由 `base.toml, extra.toml` 错变成 `themes/custom/ci-native-theme.toml, extra.toml`，保留 Base 的断言失败。这是实际数据保留缺陷（混合 font + cursor 的 Base 被误判为主题），不是测试误报；后续哈希/Reload/IPC 未跑。修复必须阻止丢失导入，而不是放宽测试。
+
+- **R3（数据保留修复轮）**：只有独立的外观配置文件 (window/font/colors，排除 Base 专属字段和其他顶层设置/嵌套导入) 才能成为可替换主题；明确命名的 Base、其他混合文件、未知配置与嵌套导入继续参与真实合并，新增主题保持非目标 import 顺序。再次选择时复核旧角色，目录发现时混合文件给出配置管理诊断而不是可点击的危险主题。4 个 macOS 路径断言使用实际存在的 canonical 文件/目录，新增真实 Unix symlink 路径身份回归。`cargo test --locked --manifest-path tests/native-core/Cargo.toml` 41/41（38 单测 + 3 集成），覆盖复现的混合 Base/extra 两次真实 Save → Reload、未知字段/嵌套 import、原文件字节、真实 alias，174/174 bundled 复制/保存/重读；`cargo clippy --locked --manifest-path tests/native-core/Cargo.toml --all-targets --all-features -- -D warnings` 及 Rustfmt 均通过。Linux smoke 保持全部 import/哈希和真实 IPC 断言，进一步等待 Reload 可用、Current 标记及无错误，IPC 字号比较精确值；Python AST/CLI、状态门控专项通过。待新 head 实际 macOS、Linux GUI 与 IPC 验证；不恢复 G05 Pass 直到真正复验。
 
 ## 阻塞与下一步
 
-第一次原生 Linux CI 已真实启动生产应用；本地云环境此前无 DISPLAY/WAYLAND 且 socket 创建 EPERM。当前主要阻塞是修复后的 PR CI 尚未取得结果，完整 GUI 保存/重载、0.17 IPC、macOS/Windows/Linux X11/Wayland 的实际终端交互、800×600/DPI、辅助技术、性能、断网安装包和签名/公证等仍需逐项验证。文档 [PR #1](https://github.com/dev2019zheng/alacritty-config-ui/pull/1) 已合并；当前代码只在 Fork 的 [Draft PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 提交。master push 会自动触发 rolling prerelease，不能在原生和发布门槛未完成时合并。
+第一次原生 Linux CI 已真实启动生产应用；本地云环境此前无 DISPLAY/WAYLAND 且 socket 创建 EPERM。R3 混合导入及 macOS 路径别名的本地核心回归已通过，当前主要阻塞是重新取得 PR 的真实 CI 结果，完整 GUI 保存/重载、0.17 IPC、macOS/Windows/Linux X11/Wayland 的实际终端交互、800×600/DPI、辅助技术、性能、断网安装包和签名/公证等仍需逐项验证。文档 [PR #1](https://github.com/dev2019zheng/alacritty-config-ui/pull/1) 已合并；当前代码只在 Fork 的 [Draft PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 提交。master push 会自动触发 rolling prerelease，不能在原生和发布门槛未完成时合并。
 
 ## 完整验收状态
 
@@ -29,7 +31,7 @@
 | G02 | Open Config | N 单文件/复杂导入读取；原生文件选择器、取消和权限错误未验收。 | Blocked |
 | G03 | Reload | N 真实临时文件重读；F 草稿失败恢复，实际窗口重载未验收。 | Blocked |
 | G04 | Save | N/C 显式保存和实际文件回读、F 失败重试、B 模拟选择后直接保存；Tauri 前端调用与实际重启未验收。 | Blocked |
-| G05 | 文件安全 | N/C 实际临时文件语义/字节、inline table 与注释、未知字段、导入、非目标文件不动均通过；跨平台权限单独见 G07。 | Pass |
+| G05 | 文件安全 | N/C 原隔离 fixture 通过；R2 原生混合 Base 在主题保存后丢失直接导入，R3 精确 fixture、第二次切换/重读和未知/嵌套导入的真实 core 测试通过，原生仍需复验，不沿用旧 Pass；跨平台权限另见 G07。 | Blocked |
 | G06 | 未保存保护 | F save/retry/revert、B 页面草稿；原生关闭窗口与取消保护未验收。 | Blocked |
 | G07 | 外部变更/恢复 | N/C 外部冲突、备份恢复、文件写权限 fixture；真实磁盘满和事务故障未验收。 | Blocked |
 | G08 | 草稿一致性 | F 即时草稿与串行 native draft、B 跨页联动、R2 页面偏好白名单/导览排除回归；真实页面恢复、输入竞态/性能仍待验证。 | Blocked |
@@ -38,8 +40,8 @@
 | T01 | 主题目录 | C 174 个实际子模块文件均加载，四来源同名 path 分类及坏/空恢复测试通过；R1 原生 Linux 目录加载 174 个主题，其他来源原生 UI 未验收。 | Blocked |
 | T02 | 搜索和过滤 | F 主题搜索/筛选组件，设计原型回归；实际 174 项原生搜索性能未验收。 | Blocked |
 | T03 | 真实缩略图和 Current | F 颜色样例、精确路径、部分字段继承；C 174 个实际主题读取；全部原生缩略图视觉未验收。 | Blocked |
-| T04 | 选择与预览 | B 选中→Save 可用、取消无写入；N/C 阶段化；R1 原生选择主题即启用 Save，后续状态/文件哈希检查待复验。 | Blocked |
-| T05 | 复制预设 | C 174/174 预设复制→Save→重读且原件字节不变，N 放弃副本/冲突；原生 UI 未验收。 | Blocked |
+| T04 | 选择与预览 | B 选中→Save 可用、取消无写入；N/C 阶段化；R1/R2 原生选择主题即启用 Save，R2 精确待保存状态与确认复制之前文件哈希不变；实际保存后发现 Base 导入丢失，待修复复验。 | Blocked |
+| T05 | 复制预设 | C 174/174 预设复制→Save→重读且原件字节不变，N 放弃副本/冲突；R2 原生创建副本并保存后检测到 Base 导入丢失，后续校验未执行。 | Blocked |
 | T06 | 激活本地/自定义 | N/C 实际 import 与主题文件回读、B 应用后状态；真实 Tauri 激活/重启未验收。 | Blocked |
 | C01 | colors.primary.background、foreground | F HEX 校验、B 无效禁用/合法立即预览、N 数据回写；原生颜色未验收。 | Blocked |
 | C02 | dim_foreground、bright_foreground（旧版可编辑；当前退化） | F 可选值校验/撤销，N 扩展字段 round-trip；实际终端原色未验收。 | Blocked |
@@ -81,7 +83,7 @@
 | R12 | mouse.bindings 编辑 | F 鼠标事件/版本门控、N 跨文件归属，A 0.17 WheelUp parser；实际鼠标触发未验收。 | Blocked |
 | K01 | general.live_config_reload | N legacy/general 优先级与安全 patch、A 三版本 parser；实际 live_reload 未验收。 | Blocked |
 | K02 | Root/Base/Theme 路径及文件选择（旧版） | N 路径、真实存在与权限，B 配置页；Tauri 对话框取消及真实路径选择未验收。 | Blocked |
-| K03 | general.import 完整链 | N 递归导入顺序、重复/缺失/循环、旧顶层别名及数组拼接；真实 Alacritty 有效配置未验收。 | Blocked |
+| K03 | general.import 完整链 | N 递归导入顺序、重复/缺失/循环、旧顶层别名及数组拼接；R2 真实 native 混合 Base 导入丢失（Fail）；R3 精确混合文件及嵌套 import 的 core 回归通过，实际有效配置待原生复验。 | Blocked |
 | K04 | 单文件/缺少图层/复杂图层 | N 单文件、缺少图层/复杂导入；真实窗口加载未验收。 | Blocked |
 | K05 | 归属与变更预览 | N owner 安全 patch，B 配置页摘要；真实路径/字段 diff 端到端未验收。 | Blocked |
 | K06 | 保存备份、恢复 | N 真实备份/恢复及冲突测试；真实 Tauri 恢复 UI 未验收。 | Blocked |
@@ -96,7 +98,7 @@
 | E03 | 双主题视觉 | F 24 项核心 Token 对比，R2 扩充为 26 项（含卡片悬停 secondary/hover），B 双主题与页面；实际悬停及 12 张原生图/弹层/窄窗仍待验证。 | Not run |
 | E04 | 真正的生产态 | L 生产构建及真实 native link；R1 Linux production Tauri 实际启动且确认不是浏览器 demo，其他平台未验收。 | Blocked |
 | E05 | 性能 | C 174 主题临时文件测试通过；未测原生 UI 性能，不能当指标达标。 | Not run |
-| E06 | CI 与打包 | L 本地 npm、cargo check/clippy/fmt、原生编译链接；R1 macOS 前端和 fmt 通过、Clippy 失败、三平台打包跳过；Linux 原生构建通过但 smoke 失败。R2 前端重新 build/test、Rust 专项通过，完整 CI 待跑。 | Not run |
+| E06 | CI 与打包 | L 本地 npm、cargo check/clippy/fmt、原生编译链接；R1 macOS 前端和 fmt 通过、Clippy 失败、三平台打包跳过；Linux 原生构建通过但 smoke 失败。R2 macOS 全部前端与严格 Clippy 通过，38 原生测试通过、4 路径断言失败；Linux 生产构建通过、真实保存遇导入保留缺陷。两项 CI 均失败，打包未运行。 | Not run |
 | V01 | TOML 1.1 无损往返 | N/C TOML 1.1 inline/comment/未知字段；A 三版本真实 parser 与 0.17 多行临时 fixture；真实启动未验收。 | Blocked |
 | V02 | 0.17 WheelUp/WheelDown | N/F 版本门控和扩展绑定回写，A 0.17 WheelUp parser；两个滚轮事件原生触发未验收。 | Blocked |
 | V03 | window.resize_increments | N/A 版本门控，F 选择开关；真实 macOS X11/Wayland resize 未验收。 | Blocked |
@@ -104,7 +106,7 @@
 | V05 | 系统配置 fallback | N 真实只读 fixture/副本原件不变、Unix/Windows 路径顺序；真实系统安装路径未验收。 | Blocked |
 | V06 | Vi 动作与 Unicode 回归 | N/A 版本门控，F 绑定/Unicode 样例；原生 Vi/Unicode 17 渲染未验收。 | Blocked |
 | V07 | window.level | N 扩展字段 round-trip、F 控件，A 0.17 parser；实际置顶未验收。 | Blocked |
-| O01 | 首次内联邀请、无可用配置 | D React 初次邀请、关闭重挂载及偏好；完整无配置/实际保存和原生重启未验收。 | Blocked |
+| O01 | 首次内联邀请、无可用配置 | D React 初次邀请、关闭重挂载及偏好；R2 原生新鲜配置首次邀请及 Guide 标签可见、无自动导览、完成后消失；完整无配置/实际保存和重启尚未验收。 | Blocked |
 | O02 | 五步可选教程、无副作用 | D/B 真实 Driver.js 五步；R1 Linux 原生五步 1/5–5/5、完成无草稿修改且隔离文件 SHA 不变；其他平台及完整原生命令记录未验收。 | Blocked |
 | O03 | 无负担退出和本地持久化 | D Back/Skip/关闭/Escape/遮罩/重开持久化；原生重启及每步各退出方式未验收。 | Blocked |
 | O04 | 生命周期及锚点 | D 页面还原/焦点/遮罩清理/折叠备用锚点；真 Tauri 窗口关闭及内存监听未验收。 | Blocked |

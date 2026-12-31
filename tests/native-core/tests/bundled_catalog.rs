@@ -111,3 +111,35 @@ fn four_catalog_sources_keep_paths_distinct_and_diagnose_only_broken_files() {
     assert_eq!(recovered.entries.len(), catalog.entries.len() + 2);
     assert!(recovered.warnings.is_empty());
 }
+
+#[test]
+fn catalog_reports_mixed_local_file_without_exposing_unsafe_theme_action() {
+    let workspace = TempDir::new().unwrap();
+    let dir = workspace.path().join("themes");
+    fs::create_dir(&dir).unwrap();
+    let mixed = dir.join("mixed.toml");
+    let independent = dir.join("appearance.toml");
+    fs::write(
+        &mixed,
+        "[colors.primary]\nbackground='#123456'\n[env]\nKEEP='untouched'\n",
+    )
+    .unwrap();
+    fs::write(&independent, "[colors.primary]\nbackground='#abcdef'\n").unwrap();
+    let catalog = ThemeCatalog::load(workspace.path(), None).unwrap();
+    let mixed = fs::canonicalize(mixed).unwrap();
+    let independent = fs::canonicalize(independent).unwrap();
+    assert!(!catalog.entries.iter().any(|entry| entry.path == mixed));
+    assert!(
+        catalog
+            .entries
+            .iter()
+            .any(|entry| entry.path == independent)
+    );
+    assert!(
+        catalog
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("mixed.toml")
+                && warning.contains("edit mixed configuration imports in Configuration instead"))
+    );
+}

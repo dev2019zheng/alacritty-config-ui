@@ -1,7 +1,7 @@
 # 开发交接与当前状态
 
 最后更新：2026-12-30 · 基线 v0.2.2（b76cd40）
-当前状态：**PRD v1.2：Approved；六页方向、0.17.0 扩展范围及可选的简短新手引导与第三方库需求已由产品负责人确认，最终修订交互原型获产品负责人确认并授权正式开工；首轮 F0/B0/B1/F1/F2/F3 已集成，I1/Q1 进行中；首轮原生 CI 已执行并存在两项失败，修复轮待复验。**
+当前状态：**PRD v1.2：Approved；六页方向、0.17.0 扩展范围及可选的简短新手引导与第三方库需求已由产品负责人确认，最终修订交互原型获产品负责人确认并授权正式开工；首轮 F0/B0/B1/F1/F2/F3 已集成，I1/Q1 进行中；首轮修复后 macOS lint 已通过，但第二轮发现 macOS 路径断言及 Linux 混合导入保存缺陷，必须修复再复验。**
 
 ## 快速接力
 
@@ -49,7 +49,7 @@
 ### CI 修复轮（2026-12-30）
 
 - 已核对首轮 PR #2 精确 SHA `355b7fae908077a17491e14873bb03b6d6e36b5a`：[macOS CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52784009964/job/163398076206) 前端、Rust fmt 通过，严格 lint 因 macOS 条件编译 unused_mut 失败；[Linux 原生 smoke](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52784010073/job/163398100395) 真实生产构建、174 主题、五步引导无配置修改、主题选择立即启用 Save 成功，旧状态断言失败，未到实际磁盘保存/IPC。所有剩余验收见 [VERIFICATION.md](VERIFICATION.md)。
-- 本轮修复 socket 目录构造及原生状态断言，扩充首次引导可发现性和状态诊断；不放宽真实保存、文件哈希或实际 IPC 检查。同步补齐 PRD 页面记忆、独立预览双语标题/等待文本、亮色卡片悬停小字对比度；页面偏好与配置内容相互独立，预览标题权限仅限该窗口。`npm ci`、typecheck、7 组 test（26 项对比度、页面偏好新增回归）、build、Python smoke 语法/CLI/状态轮询、Rustfmt 和 socket 目录严格 lint 专项均通过；本轮没有真实 macOS/Linux GUI 复验，不能声称全部通过。新 head 重新执行 CI，按实际日志更新验收矩阵。
+- 本轮修复 socket 目录构造及原生状态断言，扩充首次引导可发现性和状态诊断；不放宽真实保存、文件哈希或实际 IPC 检查。同步补齐 PRD 页面记忆、独立预览双语标题/等待文本、亮色卡片悬停小字对比度；页面偏好与配置内容相互独立，预览标题权限仅限该窗口。`npm ci`、typecheck、7 组 test（26 项对比度、页面偏好新增回归）、build、Python smoke 语法/CLI/状态轮询、Rustfmt 和 socket 目录严格 lint 专项均通过；本轮没有真实 macOS/Linux GUI 复验，不能声称全部通过。修复提交 `dd635066f43a1d377e58f7564f7d5643f01a4ade` 的 [macOS CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52889879784/job/163739032816) 通过严格 Clippy，Rust 单测 38 Pass/4 Fail/1 ignored（四个断言均为 `/var` 对 `/private/var` 物理路径同一性问题，实际 socket 单测通过）。[Linux Native smoke](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52889879820/job/163739033119) 在实际生产窗口通过首次邀请/Guide 标签可见、五步引导无修改、选中主题后 Save 启用、精确状态、确认复制并写入真实文件，随后发现混合 Base `[font]` + `[cursor]` 被误判为 active theme 且保存时其直接 import 丢失；这是数据保留缺陷，禁止因测试失败而放宽导入或哈希验收。R3 已修复配置图：独立外观文件才可替换为主题，混合 Base、未知顶层设置及嵌套 import 保留，混合候选给出配置管理诊断；macOS 断言校验实际规范化路径。真实 core 41/41（含全部 174 个主题、两次混合 Base/extra fixture 保存重载、别名和嵌套未知设置），严格 core Clippy、Rustfmt 与 Python smoke 静态/状态门控回归通过。新 head 重新执行两个 CI；Reload、真实 IPC 和三平台包仍待跑。
 - 交接：先在当前 Draft PR 检查两个工作流实际结果（不再以旧文档 PR 或 master v0.2.2 发布结果作重构证据）。失败查 job/step，成功也须核实 macOS/Windows/其他原生场景及剩余行；merge master 会发布滚动包，未达成发布门槛不得合并。
 
 ## 风险和首批测试关注点

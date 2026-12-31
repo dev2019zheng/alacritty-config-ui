@@ -289,6 +289,39 @@ fn visit(
     Ok(())
 }
 
+// A replaceable theme is an independent appearance layer, not just any import
+// containing some appearance keys. Dropping a mixed file also drops its base,
+// environment, nested imports, or other user-owned settings.
+fn named_base(path: &Path) -> bool {
+    let stem = path.file_stem().and_then(|s| s.to_str());
+    let in_themes = path.components().any(|part| part.as_os_str() == "themes");
+    let copied_base = path
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|name| name == "alacritty-config-ui-imports")
+        && stem
+            .and_then(|stem| stem.strip_suffix("-base"))
+            .is_some_and(|prefix| !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit()));
+    !in_themes && (stem == Some("base") || copied_base)
+}
+
+fn appearance_only(value: &Toml) -> bool {
+    value.as_table().is_some_and(|table| {
+        !table.is_empty()
+            && table.iter().all(|(key, value)| match key.as_str() {
+                "window" | "colors" => value.is_table(),
+                "font" => value
+                    .as_table()
+                    .is_some_and(|font| !font.contains_key("builtin_box_drawing")),
+                _ => false,
+            })
+    })
+}
+
+fn replaceable_theme(path: &Path, value: &Toml) -> bool {
+    !named_base(path) && appearance_only(value)
+}
+
 fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<LoadedGraph> {
     let mut originals = snapshots;
     let mut order = Vec::new();
@@ -378,19 +411,12 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
                 || value
                     .get("font")
                     .is_some_and(|font| font.get("builtin_box_drawing").is_some());
-            let has_theme = value.get("window").is_some()
-                || value.get("colors").is_some()
-                || value
-                    .get("font")
-                    .and_then(Toml::as_table)
-                    .is_some_and(|font| font.keys().any(|key| key != "builtin_box_drawing"));
-            if has_base {
-                base_path = Some(path.clone());
-            }
-            if has_theme {
+            if has_base || named_base(&path) {
+                base_path = Some(path);
+            } else if replaceable_theme(&path, &value) {
                 theme_path = Some(path);
             }
-        } else if path.file_stem().is_some_and(|stem| stem == "base") {
+        } else if named_base(&path) {
             base_path = Some(path);
         } else if path.components().any(|part| part.as_os_str() == "themes") {
             theme_path = Some(path);
@@ -414,8 +440,15 @@ fn path_value<'a>(value: &'a Toml, keys: &[String]) -> Option<&'a Toml> {
     Some(value)
 }
 
-pub(crate) fn parse_theme(raw: &str) -> Result<ThemeDocumentConfig> {
+pub(crate) fn parse_theme(raw: &str, path: &Path) -> Result<ThemeDocumentConfig> {
     let mut value: Toml = toml::from_str(raw).context("invalid theme")?;
+    if value.as_table().is_some_and(|table| table.is_empty()) {
+        anyhow::bail!("no supported appearance fields");
+    }
+    ensure!(
+        replaceable_theme(path, &value),
+        "theme must be an independent appearance-only file; edit mixed configuration imports in Configuration instead"
+    );
     normalize_color_aliases(&mut value);
     let mut theme: ThemeDocumentConfig = value.clone().try_into().context("invalid theme")?;
     if let Some(colors) = theme.colors.as_mut() {
@@ -974,7 +1007,7 @@ impl ConfigGraph {
             path != self.root_path && self.base_path.as_ref() != Some(&path),
             "theme path must be distinct from root and base"
         );
-        let source = parse_theme(raw)?;
+        let source = parse_theme(raw, &path)?;
         let fields = explicit_fields(raw)?;
         ensure!(
             source.window.is_some() || source.font.is_some() || source.colors.is_some(),
@@ -996,7 +1029,19 @@ impl ConfigGraph {
             );
             next.staged.insert(path.clone(), Some(raw.to_owned()));
         }
-        let imports = next.replace_import(next.active_theme_path.as_deref(), &path)?;
+        // Recheck the previous role against the staged snapshot instead of
+        // trusting an inferred or manually assigned path. Never remove mixed
+        // imports on a subsequent theme choice, even within the same draft.
+        let mut previous_theme = next.active_theme_path.as_deref();
+        if let Some(old) = previous_theme
+            && (next.base_path.as_deref() == Some(old)
+                || next.working(old)?.is_some_and(|raw| {
+                    parse(&raw, old).map_or(true, |value| !replaceable_theme(old, &value))
+                }))
+        {
+            previous_theme = None;
+        }
+        let imports = next.replace_import(previous_theme, &path)?;
         next.stage_imports(&imports)?;
         next.refresh()?;
         ensure!(
@@ -1293,11 +1338,170 @@ foreground = "#F0F0F0"
 
         let graph = ConfigGraph::load(&root).unwrap();
 
-        assert_eq!(graph.base_path.as_deref(), Some(base.as_path()));
-        assert_eq!(graph.active_theme_path.as_deref(), Some(visuals.as_path()));
+        assert_eq!(graph.base_path, Some(fs::canonicalize(&base).unwrap()));
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&visuals).unwrap())
+        );
         assert_eq!(graph.merged.scrolling.history, 12_345);
         assert_eq!(graph.merged.window.opacity, 0.77);
         assert_eq!(graph.merged.colors.primary.background.to_hex(), "#101010");
+    }
+
+    #[test]
+    fn native_gui_fixture_preserves_mixed_base_and_extra_when_switching_themes() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path().join("alacritty.toml");
+        let base = temp.path().join("base.toml");
+        let extra = temp.path().join("extra.toml");
+        let first = temp.path().join("themes/custom/first.toml");
+        let second = temp.path().join("themes/custom/second.toml");
+        let root_raw =
+            "# root note\n[general]\nimport = [\"base.toml\", \"extra.toml\"] # import note\n";
+        let base_raw = "# base note\n[font]\nsize = 13.0\n[cursor]\nblink_interval = 600\n";
+        let extra_raw = "[env]\nKEEP='untouched' # extra note\n";
+        fs::write(&root, root_raw).unwrap();
+        fs::write(&base, base_raw).unwrap();
+        fs::write(&extra, extra_raw).unwrap();
+        let mut graph = ConfigGraph::load(&root).unwrap();
+        assert_eq!(graph.base_path, Some(fs::canonicalize(&base).unwrap()));
+        assert_eq!(graph.active_theme_path, None);
+
+        let first_raw = "[colors.primary]\nbackground='#123456' # theme note\n";
+        let second_raw = "[colors.primary]\nbackground='#abcdef' # second note\n";
+        graph.stage_theme(first.clone(), first_raw, true).unwrap();
+        assert_eq!(
+            graph.current_imports(),
+            ["base.toml", "extra.toml", "themes/custom/first.toml"]
+        );
+        assert_eq!(fs::read_to_string(&root).unwrap(), root_raw);
+        assert!(!first.exists());
+        graph.save().unwrap();
+        assert_eq!(fs::read_to_string(&first).unwrap(), first_raw);
+        assert_eq!(fs::read_to_string(&base).unwrap(), base_raw);
+        assert_eq!(fs::read_to_string(&extra).unwrap(), extra_raw);
+        let first_root = fs::read_to_string(&root).unwrap();
+        assert!(first_root.contains("# root note"));
+        assert!(first_root.contains("# import note"));
+        let mut graph = ConfigGraph::load(&root).unwrap();
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&first).unwrap())
+        );
+        assert_eq!(graph.merged.font.size, 13.0);
+        assert_eq!(graph.merged.cursor.blink_interval, 600);
+        graph.stage_theme(second.clone(), second_raw, true).unwrap();
+        assert_eq!(
+            graph.current_imports(),
+            ["base.toml", "extra.toml", "themes/custom/second.toml"]
+        );
+        assert!(!second.exists());
+        assert_eq!(fs::read_to_string(&root).unwrap(), first_root);
+        graph.save().unwrap();
+        assert_eq!(fs::read_to_string(&base).unwrap(), base_raw);
+        assert_eq!(fs::read_to_string(&extra).unwrap(), extra_raw);
+        assert_eq!(fs::read_to_string(&first).unwrap(), first_raw);
+        assert_eq!(fs::read_to_string(&second).unwrap(), second_raw);
+        let graph = ConfigGraph::load(&root).unwrap();
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&second).unwrap())
+        );
+        assert_eq!(graph.merged.font.size, 13.0);
+        assert_eq!(graph.merged.cursor.blink_interval, 600);
+        assert_eq!(graph.merged.colors.primary.background.to_hex(), "#ABCDEF");
+    }
+
+    #[test]
+    fn mixed_theme_directory_imports_are_not_replaceable() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path().join("alacritty.toml");
+        let themes = temp.path().join("themes");
+        fs::create_dir(&themes).unwrap();
+        let mixed = themes.join("mixed.toml");
+        let nested = themes.join("nested.toml");
+        let base = temp.path().join("base.toml");
+        let next = themes.join("next.toml");
+        let root_raw = "[general]\nimport=['base.toml','themes/mixed.toml']\n";
+        let base_raw = "[font]\nsize=13.0\n";
+        let mixed_raw = "[general]\nimport=['nested.toml']\n[colors.primary]\nbackground='#123456'\n[future]\nkey='keep' # unknown\n";
+        let nested_raw = "[cursor]\nblink_interval=600\n";
+        fs::write(&root, root_raw).unwrap();
+        fs::write(&base, base_raw).unwrap();
+        fs::write(&mixed, mixed_raw).unwrap();
+        fs::write(&nested, nested_raw).unwrap();
+        let mut graph = ConfigGraph::load(&root).unwrap();
+        assert_eq!(graph.base_path, Some(fs::canonicalize(&base).unwrap()));
+        assert_eq!(graph.active_theme_path, None);
+        // Manually selecting a mixed import as a theme is rejected without writes.
+        assert!(graph.set_theme(&mixed).is_err());
+        assert!(!graph.dirty);
+        assert_eq!(fs::read_to_string(&root).unwrap(), root_raw);
+        // Defensive regression: even a stale role from an earlier draft may not
+        // displace a mixed import with additional user settings.
+        graph.active_theme_path = Some(fs::canonicalize(&mixed).unwrap());
+        graph
+            .stage_theme(
+                next.clone(),
+                "[colors.primary]\nbackground='#abcdef'\n",
+                true,
+            )
+            .unwrap();
+        assert_eq!(
+            graph.current_imports(),
+            ["base.toml", "themes/mixed.toml", "themes/next.toml"]
+        );
+        graph.save().unwrap();
+        assert_eq!(fs::read_to_string(&mixed).unwrap(), mixed_raw);
+        assert_eq!(fs::read_to_string(&nested).unwrap(), nested_raw);
+        assert_eq!(fs::read_to_string(&base).unwrap(), base_raw);
+        let graph = ConfigGraph::load(&root).unwrap();
+        assert_eq!(graph.merged.cursor.blink_interval, 600);
+        assert_eq!(graph.merged.font.size, 13.0);
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&next).unwrap())
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_alias_resolves_existing_and_new_theme_paths_to_one_identity() {
+        let temp = TempDir::new().unwrap();
+        let real = temp.path().join("real");
+        let alias = temp.path().join("alias");
+        fs::create_dir(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        let root = real.join("alacritty.toml");
+        let base = real.join("base.toml");
+        fs::write(&root, "[general]\nimport=['base.toml']\n").unwrap();
+        fs::write(&base, "[font]\nsize=13.0\n[cursor]\nblink_interval=600\n").unwrap();
+        let mut graph = ConfigGraph::load(alias.join("alacritty.toml")).unwrap();
+        assert_eq!(graph.root_path, fs::canonicalize(&root).unwrap());
+        assert_eq!(graph.base_path, Some(fs::canonicalize(&base).unwrap()));
+        let target_alias = alias.join("themes/custom/alias-theme.toml");
+        graph
+            .stage_theme(
+                target_alias.clone(),
+                "[colors.primary]\nbackground='#123456'\n",
+                true,
+            )
+            .unwrap();
+        assert!(!target_alias.exists());
+        graph.save().unwrap();
+        let target = real.join("themes/custom/alias-theme.toml");
+        assert_eq!(
+            fs::canonicalize(&target_alias).unwrap(),
+            fs::canonicalize(&target).unwrap()
+        );
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&target).unwrap())
+        );
+        assert_eq!(
+            graph.current_imports(),
+            ["base.toml", "themes/custom/alias-theme.toml"]
+        );
     }
 
     #[test]
@@ -1443,7 +1647,10 @@ history = 23000
         assert!(saved.contains("future='untouched'"));
         assert_eq!(graph.merged.colors.primary.background.to_hex(), "#123456");
         assert_eq!(graph.merged.font.size, 13.5);
-        assert_eq!(graph.active_theme_path, Some(target));
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&target).unwrap())
+        );
     }
 
     #[test]
@@ -1646,7 +1853,7 @@ bindings = []
                 .active_theme_path
                 .as_ref()
                 .unwrap()
-                .starts_with(destination.parent().unwrap())
+                .starts_with(fs::canonicalize(destination.parent().unwrap()).unwrap())
         );
         for (path, raw) in [&root, &base, &theme].iter().zip(before) {
             assert_eq!(fs::read_to_string(path).unwrap(), raw);
@@ -1694,7 +1901,10 @@ bindings = []
         graph.save().unwrap();
         assert!(!first.exists());
         assert!(second.exists());
-        assert_eq!(graph.active_theme_path, Some(second));
+        assert_eq!(
+            graph.active_theme_path,
+            Some(fs::canonicalize(&second).unwrap())
+        );
     }
     #[test]
     fn native_validation_rejects_authored_command_and_edited_complex_rows() {

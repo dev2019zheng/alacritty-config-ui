@@ -137,11 +137,14 @@ class WebDriver:
             "const status = document.querySelector('.toolbar .status');"
             "const label = status?.querySelector('span');"
             "const save = document.querySelector('[data-guide=save]');"
+            "const reload = document.querySelector('button[title=\"Reload configuration\"]');"
+            "const error = document.querySelector('.notice.error[role=alert]');"
             "const tile = [...document.querySelectorAll('button.tile')].find(t => t.title === arguments[0]);"
             "return {label: label?.textContent.trim() ?? null,"
             " labelTextContent: label?.textContent ?? null, labelInnerText: label?.innerText ?? null,"
             " statusTextContent: status?.textContent ?? null, statusInnerText: status?.innerText ?? null,"
-            " saveDisabled: save ? save.disabled : null, dialogOpen: !!document.querySelector('dialog[open]'),"
+            " saveDisabled: save ? save.disabled : null, reloadDisabled: reload ? reload.disabled : null,"
+            " dialogOpen: !!document.querySelector('dialog[open]'), error: error?.textContent.trim() ?? null,"
             " currentTheme: !!tile?.querySelector('.current'),"
             " viewport: {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio}};",
             current_theme,
@@ -225,7 +228,8 @@ def prepare_fixture(directory: Path):
 
 
 def wait_editor_state(wd: WebDriver, description, label, *, save_disabled,
-                      file_created=None, dialog_closed=False, current_theme=None, timeout=35):
+                      file_created=None, dialog_closed=False, current_theme=None,
+                      reload_ready=False, timeout=35):
     state = None
 
     def ready():
@@ -236,6 +240,7 @@ def wait_editor_state(wd: WebDriver, description, label, *, save_disabled,
             and (file_created is None or file_created.is_file())
             and (not dialog_closed or not state["dialogOpen"])
             and (current_theme is None or state["currentTheme"])
+            and (not reload_ready or (state["reloadDisabled"] is False and state["error"] is None))
         )
 
     try:
@@ -244,7 +249,7 @@ def wait_editor_state(wd: WebDriver, description, label, *, save_disabled,
         raise TimeoutError(
             f"{exc}; expected label={label!r}, saveDisabled={save_disabled}, "
             f"fileCreated={file_created is None or file_created.is_file()}, "
-            f"dialogClosed={dialog_closed}, currentTheme={current_theme}; "
+            f"dialogClosed={dialog_closed}, currentTheme={current_theme}, reloadReady={reload_ready}; "
             f"last DOM state={json.dumps(state, ensure_ascii=False)}"
         ) from exc
 
@@ -322,7 +327,8 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
     wd.click('dialog[open] button.primary')
     custom = root.parent / "themes" / "custom" / f"{THEME_NAME}.toml"
     wait_editor_state(wd, "native file creation and saved UI state",
-                      "Saved", save_disabled=True, file_created=custom, dialog_closed=True)
+                      "Saved", save_disabled=True, file_created=custom, dialog_closed=True,
+                      current_theme=custom, reload_ready=True)
 
     root_value = tomllib.loads(root.read_text(encoding="utf-8"))
     imports = root_value["general"]["import"]
@@ -345,7 +351,8 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
     wd.click('button[title="Reload configuration"]')
     # Re-fetch current DOM state after reload and require the copied theme marked Current.
     wait_editor_state(wd, "reloaded real custom theme and clean Save state",
-                      "Saved", save_disabled=True, current_theme=custom)
+                      "Saved", save_disabled=True, current_theme=custom,
+                      dialog_closed=True, reload_ready=True)
     check(hashes([root, base, extra, custom, *bundled]) == saved_hashes,
           "Reload changed native files")
     print("PASS GUI theme preview/copy/save/reload + real import and preset file hashes", flush=True)
@@ -407,10 +414,15 @@ def runtime_smoke(wd, executable, socket_path, env, root, files, terminal, artif
     font_summary = "//details/summary[starts-with(normalize-space(.), 'font · ')]"
     wd.click(font_summary, "xpath")
     contents = wd.read_dom(
-        "const row=[...document.querySelectorAll('code')].find(x=>x.textContent==='font.size');"
-        "return row?.closest('.row')?.innerText || '';"
+        "const field = [...document.querySelectorAll('code')].find(x=>x.textContent==='font.size');"
+        "const row = field?.closest('.row');"
+        "return row && {values: [...row.querySelectorAll('code')].map(x=>x.textContent.trim()),"
+        " difference: row.querySelector('small')?.textContent.trim(),"
+        " expanded: !!row.closest('details')?.open, rendered: row.innerText};"
     )
-    check("13" in contents and "15.5" in contents and "Different" in contents,
+    check(contents is not None and contents["expanded"] and contents["difference"] == "Different"
+          and contents["values"] == ["font.size", "13", "15.5"]
+          and "13" in contents["rendered"] and "15.5" in contents["rendered"],
           f"Real runtime font difference not displayed: {contents!r}")
     check(not wd.save_enabled(), "Read-only IPC dirtied the configuration draft")
     check(hashes([Path(path) for path in files]) == files, "Read-only comparison changed disk")

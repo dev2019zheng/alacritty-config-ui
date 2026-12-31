@@ -211,7 +211,7 @@ fn collect_theme_entries(
                 continue;
             }
         };
-        let fragment = match crate::config_graph::parse_theme(&raw) {
+        let fragment = match crate::config_graph::parse_theme(&raw, &path) {
             Ok(fragment)
                 if fragment.colors.is_some()
                     || fragment.font.is_some()
