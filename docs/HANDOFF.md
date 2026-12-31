@@ -1,16 +1,24 @@
 # 开发交接与当前状态
 
-最后更新：2026-12-30 · 基线 v0.2.2（b76cd40）
-当前状态：**PRD v1.2：Approved；六页方向、0.17.0 扩展范围及可选的简短新手引导与第三方库需求已由产品负责人确认，最终修订交互原型获产品负责人确认并授权正式开工；首轮 F0/B0/B1/F1/F2/F3 已集成，I1/Q1 进行中；R3 macOS 验证、三平台打包、Linux 原生主题保存/重载通过；R4 修复独立 Alacritty X11 启动依赖，IPC 真验收待完成。**
+最后更新：2026-12-31 UTC · 上游实现基线 b7fd7d3；历史起点 v0.2.2（b76cd40）
+当前状态：**PRD v1.2 已批准并实现，PR #2 已合并上游（b7fd7d3）且滚动预发布成功；完整 85 项原生验收仍有缺口。v1.3 三项新功能 Approved，产品负责人于 07:50 UTC 明确批准全部 PRD 并开始开发；此文档提交仅冻结规范，新生产功能仍未开始。**
 
-## 快速接力
+## 当前可执行交接（优先于下方历史记录）
+
+- [PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 最终 head 392e97b，两项 CI 全绿；[常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257790)，[原生 Linux GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/job/163746863761)；真实五步引导、主题选择直接 Save、复制/保存/重载、混合导入和预设哈希、Alacritty 0.17 全局 IPC / 字号差异、文件未变证据已获。
+- 上游合并 b7fd7d3 与测试 head tree 无差异；[master CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406496) 与[发布](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500)成功。滚动包 [master-latest](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest)；版本字符串仍 0.2.2，macOS DMG 未签名、仅 arm64（[打包日志](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500/job/163757964470)）。不能视为所有真机项完成。
+- 后续验证保留 macOS/Windows GUI、Wayland、单窗口 IPC、真实终端行为、重启/偏好、独立窗口、无障碍、窄窗、离线、签名等未验收行，见 [VERIFICATION.md](VERIFICATION.md)。
+- v1.3 已晋升活跃 [PRD](PRD.md)、[技术合同](DESIGN_SYSTEM.md)、[验收矩阵](ACCEPTANCE.md)、[任务拆解](IMPLEMENTATION_PLAN.md)、[交互原型](prototype/v1.3.html)。Default 固定置顶、不可移除/改名/任意换绑；缺配置时显示内置默认值，仅明确确认才创建文件。新增 38 项全部 Not run，保留既有 85 项状态。**下次第一步：S13 共用合同与真实图 fixture，确认 D13 文档 PR #3 head 后作为实现基线；并行任务须按冻结接口，维护者合并，禁止直接推 master。**
+- 下面的旧轮次状态属于历史证据，不是当前 PR 合并或 CI 状态。
+
+## v1.2 历史交接
 
 1. 阅读 [PRD.md](PRD.md)、[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)、[ACCEPTANCE.md](ACCEPTANCE.md)、[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) 和根目录 [AGENTS.md](../AGENTS.md)。
 2. 需求/设计已于 2026-12-30 批准，按唯一基线 v1.2 实施。检查 git status 与当前分支、已提交版本，必要时同步远端（保留他人改动）。
 3. 完成 D1 修订原型评审后按阶段 F0/B0 → F1/F2/F3 → I1 → Q1/R0；避免跨任务重复开发。
 4. 每个实际完成的任务更新本页和相应功能验收记录；若任务切换或中断，记录下一次能直接执行的动作。
 
-## 已查明的项目与环境
+## v1.2 历史环境及工作记录
 
 - 当前实现：React、TypeScript、Vite、Tailwind、Zustand、Tauri 2 + Rust。核心前端 src/App.tsx、src/store/config.ts、src/lib/commands.ts，数据类型与 Rust DTO 对齐。
 - Rust config_graph 负责 Root/Base/Theme 读/合/保存；theme_catalog 发现 bundled/local/custom；commands/fonts.rs 当前返回真实 family，未查询完整样式。旧 egui 目录仅供回归功能对照。
@@ -24,7 +32,7 @@
 - 当前 GitHub 连接身份 mini-d-95：读取可用，仓库元数据返回 push=false（已复查）；未尝试绕开权限写入。文档已本地提交 docs/ui-redesign-prd，产品负责人明确选择 Fork + PR（不直接写上游 master）；已通过 `mini-d-95` Fork 提交，文档 [PR #1](https://github.com/dev2019zheng/alacritty-config-ui/pull/1) 已合并到 master（merge `d99200786acb3a3909c03047e90c7b9b1711e41c`）；功能 [Draft PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 初始 head `355b7fae908077a17491e14873bb03b6d6e36b5a`，只在 Fork 分支更新。
 - 最新版兼容审查：[COMPATIBILITY.md](COMPATIBILITY.md)，最新正式版 0.17.0，V01–V07 与 P0 常用扩展（含搜索高亮和键鼠绑定）已批准并纳入 v1.1；v1.1 浏览器已验证；0.17.0 及旧版原生测试尚未执行。
 
-## 当前任务与交付证据
+## v1.2 历史任务与交付证据
 
 | ID | 状态 | 结果与下一步 |
 |---|---|---|
@@ -37,7 +45,7 @@
 | F3 | In progress | 配置/预览、统一草稿与真实 Tauri 独立窗口入口、只读 IPC 对比，集成在 feat/ui-redesign；浏览器配置页、版本不可用和预览通过；独立 Tauri 窗口、库/本地 I/O 未验证。 |
 | I1 | In progress | 已合入独立分支，npm typecheck/build/test 通过；持续审查数据安全和端到端缺陷。 |
 | Q1 | Blocked | 初次编译缺 GTK/GObject/WebKit 开发包，已用真实 Debian dev 包在工作区私有 sysroot 解决；原生 check、Clippy、链接与实际构建通过。真实窗口启动仍因无显示 Failed to initialize GTK，Unix socket 创建 EPERM。三平台真实 Tauri/运行 IPC/安装包仍须 CI/实际桌面验证。增设 PR 专用 Linux GUI/IPC WebDriver smoke（166bac9），首轮 PR CI 已运行：macOS lint 失败、Linux 原生生产窗口已运行但主题状态断言失败，修复后重跑。 |
-| R0 | Blocked | 上游仅读；用户授权使用 Fork + PR。Fork 已创建；PR #1 已合并，PR #2 保留 Draft。master push 会触发 rolling prerelease，不擅自合并或发布。 |
+| R0 | Blocked | 上游仅读；用户授权使用 Fork + PR。Fork 已创建；PR #1 已合并，该历史阶段 PR #2 为 Draft（现已合并）。master push 会触发 rolling prerelease，不擅自合并或发布。 |
 
 ### 本轮验证记录（2026-12-30）
 

@@ -4,7 +4,9 @@ A standalone desktop configuration editor for Alacritty. It visualizes supported
 
 ## Current version
 
-The latest published baseline is v0.2.2. The redesign development branch implements the approved [PRD v1.2](docs/PRD.md) in **Tauri 2 + Rust / React + TypeScript + Vite**. It has six pages (Themes, Colors, Window, Font, Terminal, Configuration), light and dark application appearance, English and Simplified Chinese, optional five-step Driver.js onboarding and a shared live terminal appearance preview. This is development code, not a new published release; see [handoff and current verification](docs/HANDOFF.md) for the actual status.
+The stable release baseline is v0.2.2. The v1.2 redesign was merged and is available as a rolling prerelease (master-latest) in **Tauri 2 + Rust / React + TypeScript + Vite**. It has six pages (Themes, Colors, Window, Font, Terminal, Configuration), light and dark application appearance, English and Simplified Chinese, optional five-step Driver.js onboarding and a shared live terminal appearance preview. The rolling prerelease is not a stable release; see [handoff and current verification](docs/HANDOFF.md) for the actual status.
+
+The [approved v1.3 PRD](docs/PRD.md) adds Config Doctor, automatic terminal light/dark themes, and Profiles with a permanent Default entry. These additions are not yet implemented or verified; the documentation freezes the approved scope, not a release announcement.
 
 - [Download releases](https://github.com/dev2019zheng/alacritty-config-ui/releases)
 - [Project documentation and development handoff](docs/README.md)
