@@ -7,7 +7,7 @@
 | D13 | 用户批准 | 范围/UX/验收/版本协议冻结、审批记录与 docs PR | all | Not started |
 | S13 | D13 | 共用 GraphRevision、路径身份、只读 provenance、单写者/事务与隔离 fixture、native recursion=5 修复、备份/错误 DTO | DC02–08, AUTO03/06–08, PRF02–07/12–13 | Not started |
 | DC-B | S13 | 版本化 schema、源码跨度、静态诊断/覆盖、迁移安全暂存/真实 CLI 与 diff、限额/隐私 | DC01–10/12 | Not started |
-| PF-B | S13 | manifest、创建/注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | Not started |
+| PF-B | S13 | manifest、固定 Default/原生发现及无配置显式创建、注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | Not started |
 | AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup | AUTO01–11 | Not started |
 | UI-D | S13 DTO + DC-B | Doctor summary/detail/filters/fix preview/migration | DC01/07/09–11 | Not started |
 | UI-P | S13 DTO + PF-B | Profile selector/manage/dirty/launch/portability, 六页共用状态 | PRF01–14 | Not started |

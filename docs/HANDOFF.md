@@ -8,7 +8,7 @@
 - [PR #2](https://github.com/dev2019zheng/alacritty-config-ui/pull/2) 最终 head 392e97b，两项 CI 全绿；[常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257790)，[原生 Linux GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/job/163746863761)；真实五步引导、主题选择直接 Save、复制/保存/重载、混合导入和预设哈希、Alacritty 0.17 全局 IPC / 字号差异、文件未变证据已获。
 - 上游合并 b7fd7d3 与测试 head tree 无差异；[master CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406496) 与[发布](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500)成功。滚动包 [master-latest](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest)；版本字符串仍 0.2.2，macOS DMG 未签名、仅 arm64（[打包日志](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500/job/163757964470)）。不能视为所有真机项完成。
 - 后续验证保留 macOS/Windows GUI、Wayland、单窗口 IPC、真实终端行为、重启/偏好、独立窗口、无障碍、窄窗、离线、签名等未验收行，见 [VERIFICATION.md](VERIFICATION.md)。
-- 新提案 [v1.3 PRD](proposals/v1.3/PRD.md)：Config Doctor、自动明暗终端主题、Profiles；[技术规范](proposals/v1.3/DESIGN_SPEC.md)、[验收矩阵](proposals/v1.3/ACCEPTANCE.md)、[任务拆解](proposals/v1.3/IMPLEMENTATION_PLAN.md)、[交互原型](proposals/v1.3/prototype.html)。所有新增 38 项 Not run。**下次第一步：等待用户批准并按反馈修订，批准后晋升活跃文档；本 PR 仅文档。**
+- 新提案 [v1.3 PRD](proposals/v1.3/PRD.md)：Config Doctor、自动明暗终端主题、Profiles；[技术规范](proposals/v1.3/DESIGN_SPEC.md)、[验收矩阵](proposals/v1.3/ACCEPTANCE.md)、[任务拆解](proposals/v1.3/IMPLEMENTATION_PLAN.md)、[交互原型](proposals/v1.3/prototype.html)。所有新增 38 项 Not run。 产品负责人确认 Default 为永远存在的系统默认入口，按原生发现、不删不换绑、不自动创建文件；已纳入提案，其他范围及最终开发门禁仍待确认。**下次第一步：等待用户批准并按反馈修订，批准后晋升活跃文档；本 PR 仅文档。**
 - 下面的旧轮次状态属于历史证据，不是当前 PR 合并或 CI 状态。
 
 ## v1.2 历史交接
