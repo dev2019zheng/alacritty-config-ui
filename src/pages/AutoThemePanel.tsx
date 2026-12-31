@@ -23,14 +23,16 @@ type Status = {
   dark: Slot | null;
   activePath: string | null;
   liveReload: boolean;
+  reloadNotificationFailed:boolean;
+  rootMetadataReload:boolean;
   allowTray: boolean;
   allowLoginStart: boolean;
   slotBackups: string[];
 };
 type SlotDraft = { sourcePath: string | null; colors: Colors | null };
-type Draft = { light: SlotDraft | null; dark: SlotDraft | null; disable: Disable | null; restoreBackup: string | null };
+type Draft = { light: SlotDraft | null; dark: SlotDraft | null; disable: Disable | null; restoreBackup: string | null; rootMetadataReload:boolean };
 type Change = { path: string; before: string | null; after: string };
-type Plan = { id: string; kind: "enable" | "edit" | "restore" | "keep" | "restore-slot"; changes: Change[]; systemMode: Mode | null; backup: boolean };
+type Plan = { id: string; kind: "enable" | "edit" | "restore" | "keep" | "restore-slot"; changes: Change[]; systemMode: Mode | null; backup: boolean; rootMetadataReload:boolean };
 type Pending = { plan: Plan; rootPath: string; resolve: (ok: boolean) => void };
 type Props = {
   config: ConfigStateDto | null;
@@ -45,8 +47,9 @@ type DraftState = {
   slots: Partial<Record<Mode, SlotDraft>>;
   disable: Disable | null;
   restoreBackup: string | null;
+  rootMetadataReload:boolean;
 };
-const blankDraft: DraftState = { following: false, slots: {}, disable: null, restoreBackup:null };
+const blankDraft: DraftState = { following: false, slots: {}, disable: null, restoreBackup:null,rootMetadataReload:false };
 
 const labelMode = (mode: Mode | null | undefined, t: Translate) =>
   mode === "light" ? t("Light", "明亮") : mode === "dark" ? t("Dark", "暗黑") : t("Unavailable", "不可用");
@@ -184,7 +187,7 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
   }
   function chooseManual() {
     if (managed) {
-      void begin(prev => ({ following: false, slots: {}, disable: "keepCurrent",restoreBackup:null }));
+      void begin(prev => ({ following: false, slots: {}, disable: "keepCurrent",restoreBackup:null,rootMetadataReload:false }));
     } else { discard(); }
   }
   function pickTheme(mode: Mode, path: string) {
@@ -221,7 +224,7 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
     if (!canSave) { setError(t("Select both Light and Dark palettes first.", "请先选择明亮和暗黑两套配色。")); return false; }
     setOperation(true); setError(null);
     const current = draftRef.current;
-    const payload: Draft = { light: current.slots.light ?? null, dark: current.slots.dark ?? null, disable: current.disable,restoreBackup:current.restoreBackup };
+    const payload: Draft = { light: current.slots.light ?? null, dark: current.slots.dark ?? null, disable: current.disable,restoreBackup:current.restoreBackup,rootMetadataReload:current.rootMetadataReload };
     try {
       const plan = await native<Plan>("auto_plan", { rootPath, draft: payload });
       if (rootRef.current !== rootPath) {
@@ -314,6 +317,15 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
       <button className="outline" data-testid="auto-disable" disabled={locked||dirty} onClick={chooseManual}>{t("Disable", "关闭自动主题")}</button>
       {status?.activePath && <span className="mono auto-path" title={status.activePath}>{status.activePath}</span>}
     </div>}
+    {following && !managed && !disabled && <div className="auto-background">
+      <label><input type="checkbox" data-testid="auto-root-metadata-reload" checked={draft.rootMetadataReload} disabled={locked} onChange={event=>{
+        const checked=event.target.checked;void begin(previous=>({...previous,rootMetadataReload:checked}));
+      }}/>{t("Compatibility: notify existing Alacritty processes without restarting", "兼容方式：无需重启即通知已有 Alacritty 进程")}</label>
+      <p className="muted">{t("Optional. When live reload is enabled and active colors actually change, refresh only the root configuration's modification timestamp. File contents, identity and permissions remain unchanged; other file watchers may receive the event.", "可选。实时重载开启且受管配色实际改变时，仅刷新根配置修改时间；文件内容、身份、权限不变，但其他文件监听器可能收到事件。")}</p>
+    </div>}
+    {managed && status?.rootMetadataReload && <p className="auto-hint">{t("Compatibility reload authorized: after actual active color changes, the root modification timestamp is refreshed without rewriting its contents. Disable automatic themes to revoke this permission.", "已授权兼容重载：受管配色实际变化后仅刷新根配置修改时间，不改写内容。关闭自动主题可撤回授权。")}</p>}
+    {managed && !status?.rootMetadataReload && status?.liveReload !== false && <p className="auto-hint">{t("Alacritty 0.15–0.17 may retain the old import watcher. After enabling or changing imports, fully restart Alacritty once; subsequent system changes reload through the managed file.", "Alacritty 0.15–0.17 可能保留旧导入监听。启用或更改导入后请完整重启 Alacritty 一次；后续系统变化将通过受管文件重载。")}</p>}
+    {status?.reloadNotificationFailed && <p className="auto-hint" role="status">{t("Colors are saved on disk, but the native reload notification could not be sent. Restart Alacritty to apply.", "配色已保存至磁盘，但无法发送原生重载通知；请重启 Alacritty 应用。")}</p>}
     {managed && status?.liveReload === false && <p className="auto-hint">{t("Alacritty live reload is off. Open a new terminal or restart to apply the saved slot.", "Alacritty 实时重载已关闭。打开新终端或重启后应用已保存槽。")}</p>}
     {managed && (status?.slotBackups?.length??0)>0 && <details className="auto-background">
       <summary>{t("Restore color snapshot backup", "恢复配色快照备份")}</summary>
@@ -339,6 +351,9 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
   const dialog = pending && <dialog ref={dialogRef} className="auto-review" aria-labelledby="auto-review-title" onCancel={event=>{event.preventDefault();void finishReview(false);}}>
     <h2 id="auto-review-title">{pending.plan.kind==="enable"?t("Enable automatic theme","启用自动主题"):pending.plan.kind==="edit"?t("Save color snapshots","保存配色快照"):pending.plan.kind==="restore-slot"?t("Restore color snapshots","恢复配色快照"):t("Disable automatic theme","关闭自动主题")}</h2>
     <p>{pending.plan.backup?t("Review the exact target files and changes. A recovery backup is created before configuration writes.","审阅精确目标文件与变更。写配置前将生成恢复备份。"):t("No terminal file is rewritten. The current colors stay on disk.","不改写终端文件，保留当前磁盘配色。")}</p>
+    {pending.plan.kind==="enable" && <p>{pending.plan.rootMetadataReload
+      ? t("You explicitly selected compatibility reload. After actual active color changes, the root file's modification timestamp may be refreshed (only while live reload is on). No root contents, identity, permissions or original imports will be rewritten. External file watchers may receive this event.", "你已选择兼容重载。实时重载开启且受管配色实际改变后，会刷新根配置修改时间，不改写内容、身份、权限或原导入文件；其他监听器可能收到该事件。")
+      : t("Alacritty 0.15–0.17 may keep the previous import watcher. Fully restart Alacritty once after enabling. System changes thereafter update only the managed active colors; no root file changes.", "Alacritty 0.15–0.17 可能保留旧导入监听。启用后请完整重启 Alacritty 一次。此后系统切换仅更新受管配色文件，不改动根配置。")}</p>}
     {pending.plan.systemMode && <p>{t("System appearance", "系统明暗")}: {labelMode(pending.plan.systemMode,t)}</p>}
     <div className="auto-review-changes">{pending.plan.changes.map(change=><details open key={change.path}>
       <summary><span className="mono" title={change.path}>{change.path}</span></summary>

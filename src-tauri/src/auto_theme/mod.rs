@@ -50,6 +50,7 @@ struct Inner {
     login_registration_valid: bool,
     foreground_grants: BTreeSet<PathBuf>,
     last_validation: Option<Instant>,
+    reload_warnings: BTreeSet<PathBuf>,
 }
 
 pub struct AutoThemeState {
@@ -108,6 +109,7 @@ impl AutoThemeState {
                 login_registration_valid: false,
                 foreground_grants: BTreeSet::new(),
                 last_validation: None,
+                reload_warnings: BTreeSet::new(),
             }),
         }
     }
@@ -221,6 +223,8 @@ pub struct AutoStatus {
     pub dark: Option<SlotStatus>,
     pub active_path: Option<PathBuf>,
     pub live_reload: bool,
+    pub reload_notification_failed: bool,
+    pub root_metadata_reload: bool,
     pub allow_tray: bool,
     pub allow_login_start: bool,
     pub slot_backups: Vec<PathBuf>,
@@ -354,6 +358,9 @@ fn status(
             .map(|p| p.live_reload)
             .or_else(|| graph.map(|g| g.merged.general.live_config_reload))
             .unwrap_or(true),
+        root_metadata_reload: policy.is_some_and(|p| p.root_metadata_reload),
+        reload_notification_failed: inner.reload_warnings.contains(root)
+            || policy.is_some_and(|p| p.reload_notification_failed),
         allow_tray: policy.is_some_and(|p| p.allow_tray),
         allow_login_start: policy.is_some_and(|p| p.allow_login_start),
         slot_backups: graph
@@ -585,6 +592,15 @@ pub fn auto_confirm(
             }
             return Err(e);
         }
+        let notify_path = if plan.writes.contains_key(&root) {
+            Some(root.clone())
+        } else if plan.writes.contains_key(&target.active_path()) {
+            Some(target.active_path())
+        } else {
+            None
+        };
+        let notify_compat_root =
+            target.root_metadata_reload && notify_path.as_ref().is_some_and(|path| path != &root);
         let result = if plan.writes.is_empty() {
             Ok(())
         } else {
@@ -602,13 +618,27 @@ pub fn auto_confirm(
             let _ = automatic.persist(&mut inner);
             return Err(e);
         }
+        let notification_failed = notify_path.as_ref().map(|path| {
+            let path_failed = model::notify_final_path(graph, path).is_err();
+            let root_failed = notify_compat_root && model::notify_final_path(graph, &root).is_err();
+            path_failed || root_failed
+        });
         if let Some(mut next) = plan.policy {
             next.update_expected(graph);
+            if let Some(failed) = notification_failed {
+                next.reload_notification_failed = failed;
+            }
+            inner.reload_warnings.remove(&root);
             inner.registry.policies.insert(root.clone(), next);
             inner.foreground_grants.insert(root.clone());
         } else {
             inner.registry.policies.remove(&root);
             inner.foreground_grants.remove(&root);
+            if notification_failed == Some(true) {
+                inner.reload_warnings.insert(root.clone());
+            } else {
+                inner.reload_warnings.remove(&root);
+            }
         }
         if let Err(e) = automatic.persist(&mut inner) {
             inner.error = Some("registryWriteFailed".into());

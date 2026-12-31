@@ -204,6 +204,7 @@ def prepare_fixture(directory: Path):
     for key, name in [
         ("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_CACHE_HOME", "cache"),
         ("XDG_DATA_HOME", "data"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime"),
+        ("XDG_CONFIG_DIRS", "config-fallback"),
     ]:
         path = directory / name
         path.mkdir(mode=0o700)
@@ -359,9 +360,9 @@ def theme_smoke(wd: WebDriver, root: Path, base: Path, extra: Path, app: Path):
     return custom, saved_hashes
 
 
-def query_real_runtime(executable: Path, path: Path, env: dict[str, str]):
+def query_real_runtime(executable: Path, path: Path, env: dict[str, str], window_id="-1"):
     result = subprocess.run(
-        [str(executable), "msg", "--socket", str(path), "get-config", "--window-id", "-1"],
+        [str(executable), "msg", "--socket", str(path), "get-config", "--window-id", str(window_id)],
         env=env, capture_output=True, timeout=8, text=True,
     )
     check(result.returncode == 0, f"Alacritty get-config failed: {result.stderr}")
@@ -502,12 +503,13 @@ def run(args):
                 if not args.baseline_only:
                     from v13_smoke import run_v13
                     scope += run_v13(wd, directory, root, saved_hashes, app, portal,
-                                     executable, socket_path, env)
+                                     executable, socket_path, env, terminal, artifacts, args.auto_reload_policy)
                 (artifacts / "result.json").write_text(json.dumps({
                     "result": "pass", "fixture": "synthetic", "preset": THEME_FILENAME,
                     "custom": custom.name, "alacritty": "0.17.0",
                     "scope": scope,
                     "systemAppearanceTransitions": "tested on real private portal" if portal else "not run",
+                    "autoReloadPolicy": args.auto_reload_policy if portal else "not run",
                 }, indent=2), encoding="utf-8")
             except BaseException:
                 (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
@@ -529,7 +531,13 @@ if __name__ == "__main__":
     p.add_argument("--baseline-only", action="store_true", help="Run only the original v1.2 GUI and IPC smoke")
     p.add_argument("--require-system-appearance", action="store_true",
                    help="Require real XDG desktop portal using an isolated fixture bus; fail if unavailable")
+    p.add_argument("--auto-reload-policy", choices=["metadata-notification"],
+                   help="Explicit approved root metadata-only reload opt-in; required for real appearance test")
     args = p.parse_args()
     if args.baseline_only and args.require_system_appearance:
         p.error("--baseline-only and --require-system-appearance are mutually exclusive")
+    if args.require_system_appearance and not args.auto_reload_policy:
+        p.error("--require-system-appearance requires an explicit --auto-reload-policy")
+    if args.auto_reload_policy and not args.require_system_appearance:
+        p.error("--auto-reload-policy requires --require-system-appearance")
     run(args)

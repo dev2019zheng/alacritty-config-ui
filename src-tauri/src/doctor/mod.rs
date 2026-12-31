@@ -197,7 +197,9 @@ pub fn read_bounded(path: &Path) -> std::io::Result<String> {
         .map_err(|_| std::io::Error::new(ErrorKind::InvalidData, "invalid UTF-8"))
 }
 fn normal(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    // Use the graph's canonical identity contract, including missing sources whose
+    // existing parent directory may be an alias (/var on macOS, junctions on Windows).
+    crate::config_graph::normalized(path).unwrap_or_else(|_| path.to_path_buf())
 }
 fn yaml(path: &Path) -> bool {
     matches!(
@@ -802,7 +804,14 @@ mod tests {
             &AtomicBool::new(false),
         );
         assert_eq!(r.status, "partial");
-        assert_eq!(r.sources.iter().filter(|s| s.file == base).count(), 2);
+        let canonical_base = fs::canonicalize(&base).unwrap();
+        assert_eq!(
+            r.sources
+                .iter()
+                .filter(|s| s.file == canonical_base)
+                .count(),
+            2
+        );
         let opacity = r
             .diagnostics
             .iter()
@@ -812,6 +821,109 @@ mod tests {
         assert!(r.diagnostics.iter().any(|d| d.code == "invalidImport"));
         assert!(!serde_json::to_string(&r).unwrap().contains("SECRET"));
     }
+    #[test]
+    fn provenance_collapses_lexical_aliases_and_canonicalizes_missing_sources() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("nested");
+        fs::create_dir(&nested).unwrap();
+        let root = dir.path().join("root.toml");
+        let base = dir.path().join("base.toml");
+        let missing = dir.path().join("missing.toml");
+        fs::write(&base, "[font]\nsize=12\n").unwrap();
+        fs::write(
+            &root,
+            "[general]\nimport=['base.toml','nested/../base.toml','nested/../missing.toml']\n",
+        )
+        .unwrap();
+        let report = scan(
+            Some(&root),
+            None,
+            None,
+            "Unknown".into(),
+            &AtomicBool::new(false),
+        );
+        let canonical_base = fs::canonicalize(&base).unwrap();
+        let canonical_missing = fs::canonicalize(dir.path()).unwrap().join("missing.toml");
+        assert_eq!(
+            report
+                .sources
+                .iter()
+                .filter(|source| source.file == canonical_base)
+                .count(),
+            2
+        );
+        assert!(
+            report
+                .sources
+                .iter()
+                .any(|source| source.file == canonical_missing && source.status == "missing")
+        );
+        assert!(stamps_current(&report.stamps));
+        fs::write(&missing, "# appeared\n").unwrap();
+        assert!(!stamps_current(&report.stamps));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn provenance_uses_canonical_sources_from_aliased_directory() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("real");
+        fs::create_dir(&real).unwrap();
+        let alias = dir.path().join("alias");
+        symlink(&real, &alias).unwrap();
+        let root = alias.join("root.toml");
+        let base = real.join("base.toml");
+        fs::write(&base, "[font]\nsize=12\n").unwrap();
+        fs::write(
+            &root,
+            "[general]\nimport=['base.toml','base.toml','missing.toml']\n",
+        )
+        .unwrap();
+        let canonical_base = fs::canonicalize(&base).unwrap();
+        let canonical_root = fs::canonicalize(&root).unwrap();
+        let canonical_missing = fs::canonicalize(&real).unwrap().join("missing.toml");
+        assert_ne!(root, canonical_root);
+        let report = scan(
+            Some(&root),
+            None,
+            None,
+            "Unknown".into(),
+            &AtomicBool::new(false),
+        );
+        assert_eq!(report.root.as_ref(), Some(&canonical_root));
+        assert_eq!(
+            report
+                .sources
+                .iter()
+                .filter(|source| source.file == canonical_base)
+                .count(),
+            2
+        );
+        assert!(
+            report
+                .sources
+                .iter()
+                .any(|source| source.file == canonical_missing && source.status == "missing")
+        );
+        assert!(
+            report
+                .stamps
+                .iter()
+                .any(|stamp| stamp.path == alias.join("missing.toml")
+                    && stamp.canonical_path == canonical_missing)
+        );
+        assert!(stamps_current(&report.stamps));
+        // Repointing the alias must invalidate the old diagnostic, even when source text is identical.
+        let other = dir.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::copy(real.join("root.toml"), other.join("root.toml")).unwrap();
+        fs::copy(&base, other.join("base.toml")).unwrap();
+        fs::remove_file(&alias).unwrap();
+        symlink(&other, &alias).unwrap();
+        assert!(!stamps_current(&report.stamps));
+    }
+
     #[test]
     fn syntax_and_depth() {
         let dir = tempfile::tempdir().unwrap();

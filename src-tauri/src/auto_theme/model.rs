@@ -5,7 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
+    time::SystemTime,
 };
 use toml::Value as Toml;
 use toml_edit::{DocumentMut, Item, Table, Value};
@@ -47,6 +49,8 @@ pub struct Draft {
     pub dark: Option<SlotDraft>,
     pub disable: Option<DisableChoice>,
     pub restore_backup: Option<PathBuf>,
+    #[serde(default)]
+    pub root_metadata_reload: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -78,6 +82,10 @@ pub struct Policy {
     pub paused: bool,
     pub conflict: Option<String>,
     pub live_reload: bool,
+    #[serde(default)]
+    pub reload_notification_failed: bool,
+    #[serde(default)]
+    pub root_metadata_reload: bool,
     pub allow_tray: bool,
     pub allow_login_start: bool,
 }
@@ -243,6 +251,7 @@ pub struct PlanDto {
     pub changes: Vec<Change>,
     pub system_mode: Option<Mode>,
     pub backup: bool,
+    pub root_metadata_reload: bool,
 }
 
 pub struct Plan {
@@ -684,6 +693,8 @@ pub fn plan_enable(
         paused: false,
         conflict: None,
         live_reload: graph.merged.general.live_config_reload,
+        reload_notification_failed: false,
+        root_metadata_reload: draft.root_metadata_reload,
         allow_tray: false,
         allow_login_start: false,
     };
@@ -719,6 +730,7 @@ pub fn plan_enable(
         dto: PlanDto {
             id,
             kind: "enable",
+            root_metadata_reload: policy.root_metadata_reload,
             changes,
             system_mode: Some(mode),
             backup: true,
@@ -827,6 +839,7 @@ fn plan_slot_values(
         dto: PlanDto {
             id,
             kind,
+            root_metadata_reload: policy.root_metadata_reload,
             changes,
             system_mode,
             backup: true,
@@ -1031,6 +1044,7 @@ pub fn plan_disable(
             changes,
             system_mode,
             backup: !writes.is_empty(),
+            root_metadata_reload: false,
         },
         expected: graph.revision(),
         writes,
@@ -1053,6 +1067,112 @@ pub fn verify_plan_sources(plan: &Plan) -> Result<()> {
     Ok(())
 }
 
+/// Only notify a configuration path that this transaction has actually
+/// replaced. Alacritty 0.17 ignores RenameMode::From/Both, so a filesystem
+/// that coalesces atomic replacement solely into rename events may not reload.
+/// A metadata event on the final checked path avoids an in-place byte write.
+/// The caller holds the shared writer and passes only the just-written root
+/// on a reviewed root edit or the app-owned active file after a color change.
+/// An opted-in compatibility policy may also request a metadata-only root
+/// notification after active changes, without rewriting root contents.
+pub fn notify_final_path(graph: &ConfigGraph, path: &Path) -> Result<()> {
+    if !graph.merged.general.live_config_reload {
+        return Ok(());
+    }
+    let revision = graph.revision();
+    graph.verify_revision(&revision)?;
+    ensure!(
+        !graph.dirty && graph.file_status(path).1,
+        "reload notification target is not writable"
+    );
+    ensure!(
+        path == graph.root_path
+            || path.file_name().is_some_and(|n| n == "active.toml")
+                && path
+                    .components()
+                    .any(|p| p.as_os_str() == ".alacritty-config-ui-auto"),
+        "reload notification target is not a managed path"
+    );
+    crate::config_graph::revision::writable_identity(path)?;
+    let identity = root_identity(path)?;
+    let expected = revision
+        .snapshot_hashes
+        .get(path)
+        .and_then(Option::as_ref)
+        .context("reload target is not a loaded source")?;
+    let mut file = fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let expected_permissions = file.metadata()?.permissions();
+    let verify = |file: &mut fs::File| -> Result<()> {
+        ensure!(
+            file.metadata()?.permissions() == expected_permissions,
+            "reload target permissions changed"
+        );
+        ensure!(
+            opened_identity(file)?
+                == identity
+                    .file_identity
+                    .as_deref()
+                    .context("reload target identity unavailable")?,
+            "reload target changed identity"
+        );
+        ensure!(
+            root_identity(path)? == identity,
+            "reload target path changed"
+        );
+        file.seek(SeekFrom::Start(0))?;
+        let mut raw = String::new();
+        file.take(2 * 1024 * 1024 + 1).read_to_string(&mut raw)?;
+        ensure!(
+            raw.len() <= 2 * 1024 * 1024 && content_hash(&raw) == *expected,
+            "reload target content changed"
+        );
+        Ok(())
+    };
+    verify(&mut file)?;
+    file.set_modified(SystemTime::now())?;
+    verify(&mut file)?;
+    graph.verify_revision(&revision)?;
+    Ok(())
+}
+#[cfg(unix)]
+fn opened_identity(file: &fs::File) -> Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && meta.nlink() == 1 && !meta.permissions().readonly(),
+        "unsafe reload notification file"
+    );
+    Ok(format!("{}:{}", meta.dev(), meta.ino()))
+}
+#[cfg(windows)]
+fn opened_identity(file: &fs::File) -> Result<String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+    let meta = file.metadata()?;
+    ensure!(
+        meta.is_file() && !meta.permissions().readonly(),
+        "unsafe reload notification file"
+    );
+    let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::zeroed();
+    // SAFETY: the owned open file keeps its handle valid; success initializes info.
+    ensure!(
+        unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) } != 0,
+        "reload target identity unavailable"
+    );
+    let info = unsafe { info.assume_init() };
+    ensure!(info.nNumberOfLinks == 1, "reload target has multiple links");
+    Ok(format!(
+        "{}:{}:{}",
+        info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow
+    ))
+}
+#[cfg(not(any(unix, windows)))]
+fn opened_identity(_file: &fs::File) -> Result<String> {
+    bail!("reload target identity unavailable")
+}
+
 pub fn switch(graph: &mut ConfigGraph, policy: &mut Policy, mode: Mode) -> Result<bool> {
     policy.verify(graph)?;
     if policy.applied_mode == mode {
@@ -1073,6 +1193,12 @@ pub fn switch(graph: &mut ConfigGraph, policy: &mut Policy, mode: Mode) -> Resul
     policy.applied_mode = mode;
     policy.active_hash = hash;
     policy.update_expected(graph);
+    let active_failed = notify_final_path(graph, &policy.active_path()).is_err();
+    // Explicit per-policy authorization is recorded at first enable. It is
+    // never inferred merely from the existence of a live reload setting.
+    let root_failed =
+        policy.root_metadata_reload && notify_final_path(graph, &policy.root).is_err();
+    policy.reload_notification_failed = active_failed || root_failed;
     Ok(true)
 }
 
@@ -1081,6 +1207,82 @@ mod tests {
     use super::*;
     use crate::theme_catalog::{ThemeEntry, ThemeSource};
     use tempfile::TempDir;
+
+    #[test]
+    fn compatibility_opt_in_notifies_root_metadata_only_once_per_changed_active() {
+        let (_temp, mut graph, catalog, mut draft, root_raw, _) = fixture();
+        let root = graph.root_path.clone();
+        fs::write(
+            &root,
+            root_raw.replace("live_config_reload=false", "live_config_reload=true"),
+        )
+        .unwrap();
+        graph = ConfigGraph::load(&root).unwrap();
+        draft.root_metadata_reload = true;
+        let plan = plan_enable(
+            &graph,
+            "test".into(),
+            &draft,
+            Mode::Light,
+            &catalog,
+            "session-notify".into(),
+        )
+        .unwrap();
+        assert!(plan.dto.root_metadata_reload);
+        let mut policy = plan.policy.unwrap();
+        graph
+            .commit_managed_files_with_aux(&plan.expected, plan.writes, plan.aux)
+            .unwrap();
+        policy.update_expected(&graph);
+        let raw = fs::read_to_string(&root).unwrap();
+        let identity = root_identity(&root).unwrap();
+        let before = fs::metadata(&root).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        assert!(switch(&mut graph, &mut policy, Mode::Dark).unwrap());
+        assert!(!policy.reload_notification_failed);
+        assert_eq!(fs::read_to_string(&root).unwrap(), raw);
+        assert_eq!(root_identity(&root).unwrap(), identity);
+        let changed = fs::metadata(&root).unwrap().modified().unwrap();
+        assert!(changed > before);
+        assert!(!switch(&mut graph, &mut policy, Mode::Dark).unwrap());
+        assert_eq!(fs::metadata(&root).unwrap().modified().unwrap(), changed);
+        policy.root_metadata_reload = false;
+        assert!(switch(&mut graph, &mut policy, Mode::Light).unwrap());
+        assert_eq!(fs::metadata(&root).unwrap().modified().unwrap(), changed);
+    }
+    #[test]
+    fn final_path_notification_changes_only_writable_checked_target_metadata() {
+        let temp = TempDir::new().unwrap();
+        let directory = fs::canonicalize(temp.path()).unwrap();
+        let root = directory.join("root.toml");
+        let active_dir = directory.join(".alacritty-config-ui-auto/session");
+        fs::create_dir_all(&active_dir).unwrap();
+        let active = active_dir.join("active.toml");
+        fs::write(&root,"[general]\nimport=['.alacritty-config-ui-auto/session/active.toml']\nlive_config_reload=true\n").unwrap();
+        fs::write(&active, "[colors.primary]\nbackground='#111111'\n").unwrap();
+        let graph = ConfigGraph::load(&root).unwrap();
+        let before_root = fs::metadata(&root).unwrap().modified().unwrap();
+        let before_active = fs::metadata(&active).unwrap().modified().unwrap();
+        let identity = root_identity(&active).unwrap();
+        let raw = fs::read_to_string(&active).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        notify_final_path(&graph, &active).unwrap();
+        assert_eq!(fs::read_to_string(&active).unwrap(), raw);
+        assert_eq!(root_identity(&active).unwrap(), identity);
+        assert_eq!(
+            fs::metadata(&root).unwrap().modified().unwrap(),
+            before_root
+        );
+        assert!(fs::metadata(&active).unwrap().modified().unwrap() > before_active);
+        fs::write(&active, "# external\n").unwrap();
+        let external_mtime = fs::metadata(&active).unwrap().modified().unwrap();
+        assert!(notify_final_path(&graph, &active).is_err());
+        assert_eq!(
+            fs::metadata(&active).unwrap().modified().unwrap(),
+            external_mtime
+        );
+        assert_eq!(fs::read_to_string(&active).unwrap(), "# external\n");
+    }
 
     fn fixture() -> (TempDir, ConfigGraph, ThemeCatalog, Draft, String, String) {
         let temp = TempDir::new().unwrap();
@@ -1117,6 +1319,7 @@ mod tests {
             }),
             disable: None,
             restore_backup: None,
+            root_metadata_reload: false,
         };
         let graph = ConfigGraph::load(&root).unwrap();
         (temp, graph, catalog, draft, root_raw.into(), old.into())
@@ -1225,6 +1428,7 @@ mod tests {
             }),
             disable: None,
             restore_backup: None,
+            root_metadata_reload: false,
         };
         let plan = plan_edit(
             &graph,

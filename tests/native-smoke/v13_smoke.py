@@ -18,7 +18,7 @@ import time
 import tomllib
 from pathlib import Path
 
-from linux_smoke import check, digest, hashes, wait_for, stop_process, query_real_runtime
+from linux_smoke import check, digest, hashes, wait_for, stop_process, query_real_runtime, require_terminal_alive
 
 
 def testid(value):
@@ -35,7 +35,7 @@ def visible(wd, selector):
 
 def enabled(wd, selector):
     return visible(wd, selector) and wd.read_dom(
-        'return !document.querySelector(arguments[0])?.disabled;', selector
+        'const e=document.querySelector(arguments[0]);return !!e&&!e.matches(":disabled")&&e.getAttribute("aria-disabled")!=="true";', selector
     )
 
 
@@ -64,10 +64,12 @@ def current_path(wd):
 
 
 def wait_clean(wd, path=None):
-    wait_for(f'clean workspace {path}', lambda: not wd.save_enabled() and
-             not wd.editor_state()['dialogOpen'] and
-             not wd.editor_state()['error'] and
-             (path is None or current_path(wd) == str(path)))
+    def ready():
+        state = wd.editor_state()
+        return (state['saveDisabled'] is True and not state['dialogOpen']
+                and not state['error'] and state['reloadDisabled'] is False
+                and (path is None or (state['label'] == 'Saved' and current_path(wd) == str(path))))
+    wait_for(f'clean workspace {path}', ready)
 
 
 def assert_hashes(snapshot, message):
@@ -237,6 +239,7 @@ def confirm_fixture_launch(wd, executable, env, sleep, cwd, marker, expected_tit
         '--working-directory', str(cwd), '--command', str(sleep), '60']
     check(argv == expected, 'Actual launch review does not match exact isolated fixture arguments')
     check('CI_PROFILE_LAUNCH_MARKER' in wd.text(), 'Review omitted the synthetic environment key')
+    check(marker not in wd.text(), 'Launch review unnecessarily reveals the synthetic environment value')
     runtime_dir = Path(env['XDG_RUNTIME_DIR'])
     existing_entries = set(runtime_dir.iterdir())
     pid = None
@@ -269,21 +272,27 @@ def confirm_fixture_launch(wd, executable, env, sleep, cwd, marker, expected_tit
                             # Use that exact new socket, not an arbitrary IPC
                             # endpoint found by scanning the user's environment.
                             item = next((e for e in child_env if e.startswith(b'ALACRITTY_SOCKET=')), None)
-                            if item:
+                            window_id = next((e for e in child_env if e.startswith(b'ALACRITTY_WINDOW_ID=')), None)
+                            if item and window_id:
                                 path = Path(os.fsdecode(item.split(b'=', 1)[1]))
+                                target = window_id.split(b'=', 1)[1].decode('ascii', errors='replace')
                                 if (path.parent.resolve() == runtime_dir.resolve()
                                         and path not in existing_entries
-                                        and stat.S_ISSOCK(path.stat().st_mode)):
-                                    return path
+                                        and stat.S_ISSOCK(path.stat().st_mode)
+                                        and target.isdigit() and 0 < int(target) < 2**63):
+                                    return path, target
             except FileNotFoundError:
                 return False
             return False
-        socket_path = wait_for('actual harmless child cwd/env and own IPC socket', exact_child, timeout=15)
+        socket_path, actual_window_id = wait_for('actual harmless child cwd/env and own IPC socket/window ID', exact_child, timeout=15)
         def native_runtime():
             try:
-                actual = query_real_runtime(executable, socket_path, env)
-                return (actual.get('window', {}).get('title') == expected_title
-                        and actual.get('font', {}).get('size') == expected_font)
+                for target in ('-1', actual_window_id):
+                    actual = query_real_runtime(executable, socket_path, env, target)
+                    if (actual.get('window', {}).get('identity', {}).get('title') != expected_title
+                            or actual.get('font', {}).get('size') != expected_font):
+                        return False
+                return True
             except (OSError, ValueError, AssertionError, subprocess.TimeoutExpired):
                 return False
         wait_for('actual launched Alacritty IPC reflects exact isolated config', native_runtime, timeout=30)
@@ -475,7 +484,8 @@ def remove_custom(wd, identifier):
     profile_management(wd)
     click(wd, testid(f'profile-remove-{identifier}'))
     click(wd, testid('profile-confirm'))
-    wait_for('custom unregister complete', lambda: not visible(wd, testid(f'profile-remove-{identifier}')))
+    wait_for('custom unregister complete', lambda: not wd.elements(testid(f'profile-row-{identifier}'))
+             and not visible(wd, testid('profile-confirm')))
 
 
 def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_snapshot):
@@ -542,6 +552,9 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     for file in package.glob('*.toml'):
         check('env' not in tomllib.loads(file.read_text(encoding='utf-8')),
               'Portable default retained config env table')
+    for file in package.glob('*'):
+        check(b'CI_PROFILE_SENTINEL' not in file.read_bytes() and b'CI_PROFILE_LAUNCH_MARKER' not in file.read_bytes(),
+              'Portable default retained a synthetic config/launch environment marker')
     package_snapshot = hashes(list(package.glob('*')))
     profile_management(wd)
     click(wd, testid('profile-import'))
@@ -556,6 +569,23 @@ def profile_copy_workflow(wd, work_id, work_root, inherited, directory, default_
     assert_hashes(package_snapshot, 'Import modified portable source package')
     open_profile_selector(wd)
     imported_id = wait_for('imported profile registered', lambda: profile_id(wd, 'Imported smoke'))
+    imported_root = destination/'alacritty.toml'
+    imported_value = tomllib.loads(imported_root.read_text(encoding='utf-8'))
+    check(imported_value['font']['size'] == 20, 'Portable import lost actual saved Work font')
+    for file in destination.glob('*.toml'):
+        check('env' not in tomllib.loads(file.read_text(encoding='utf-8')),
+              'Portable import reintroduced excluded TOML environment')
+    select_profile(wd, imported_id)
+    wait_clean(wd, imported_root)
+    profile_management(wd)
+    click(wd, testid(f'profile-settings-{imported_id}'))
+    check(not visible(wd, testid('profile-env')), 'Imported environment values were unexpectedly exposed by default')
+    click(wd, testid('profile-env-reveal'))
+    check(json.loads(wd.read_dom('return document.querySelector(arguments[0])?.value;', testid('profile-env'))) == {},
+          'Imported Profile launch settings restored excluded environment')
+    click_text(wd, 'Cancel', dialog=True)
+    select_profile(wd, work_id)
+    wait_clean(wd, work_root)
     remove_custom(wd, imported_id)
     assert_hashes(work_snapshot, 'Portable operations changed original Work')
     assert_hashes(default_snapshot, 'Portable/copy/shared operations changed Default')
@@ -583,6 +613,8 @@ def default_workflow(wd, work_id, work_root, inherited, default_root, default_sn
     wait_clean(wd, default_root)
     # Remove only the synthetic fixture's original root via rename, leave both
     # inherited files and presets intact. Select Default again; no auto-create.
+    check(not any(os.path.lexists(f'/etc/alacritty/alacritty.{suffix}') for suffix in ('toml', 'yml')),
+          'No-file Default fixture blocked by existing real /etc/alacritty system configuration')
     hidden = default_root.with_name('fixture-original.toml')
     default_root.rename(hidden)
     try:
@@ -590,6 +622,13 @@ def default_workflow(wd, work_id, work_root, inherited, default_root, default_sn
         wait_for('built-in Default state', lambda: visible(wd, testid('profile-default-create')))
         check(not default_root.exists(), 'Default discovery silently created a config file')
         check(not wd.save_enabled(), 'No-file Default gave user an invalid Save button')
+        check(wd.editor_state()['label'] == 'Built-in defaults' and not current_path(wd),
+              'No-file Default did not accurately identify built-in state')
+        nav(wd, 'Themes')
+        check(visible(wd, testid('auto-follow')) and not enabled(wd, testid('auto-follow')),
+              'No-file Default incorrectly permits managed automatic theme setup')
+        check(not default_root.exists(), 'Browsing built-in settings automatically created a config')
+        nav(wd, 'Configuration')
         click(wd, testid('profile-default-create'))
         wait_for('explicit Default creation confirmation', lambda: visible(wd, testid('profile-confirm')))
         check(not default_root.exists(), 'Opening Default creation review wrote a file')
@@ -606,6 +645,9 @@ def default_workflow(wd, work_id, work_root, inherited, default_root, default_sn
         if default_root.exists():
             default_root.unlink()
         hidden.rename(default_root)
+    click(wd, 'button[title="Reload configuration"]')
+    wait_clean(wd, default_root)
+    assert_hashes(default_snapshot, 'Restoring original synthetic Default changed fixture files')
     print('PASS Default retained; custom unregister leaves files; virtual Default does not write until explicit create', flush=True)
 
 
@@ -703,15 +745,110 @@ def find_active(root):
     return found[0] if len(found) == 1 and found[0].is_file() else None
 
 
-def actual_background(executable, socket_path, env):
-    try:
-        current = query_real_runtime(executable, socket_path, env)
-        return color(current['colors']['primary']['background'])
-    except (AssertionError, OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+def file_state(path):
+    info = path.stat()
+    return {'hash': digest(path), 'device': info.st_dev, 'inode': info.st_ino,
+            'permissions': stat.S_IMODE(info.st_mode), 'mtimeNs': info.st_mtime_ns,
+            'ctimeNs': info.st_ctime_ns}
+
+
+def assert_root_policy(before, after, changed_active):
+    for field in ('hash', 'device', 'inode', 'permissions'):
+        check(before[field] == after[field], f'OS event changed root {field}')
+    if changed_active:
+        check(before['mtimeNs'] != after['mtimeNs'], 'Changed active slot did not send authorized root metadata notification')
+    else:
+        check(before == after, 'Non-active/idle/paused operation unexpectedly changed root metadata')
+
+
+class RuntimeProbe:
+    """Dual read-only actual IPC, using a proven existing fixture child window ID."""
+    def __init__(self, executable, env, terminal, socket_path, artifacts):
+        self.executable = executable
+        self.env = env
+        self.terminal = terminal
+        self.socket_path = socket_path
+        self.artifacts = artifacts
+        self.window_id = wait_for('actual fixture child window ID and socket', self._actual_window_id, timeout=15)
+
+    def _actual_window_id(self):
+        require_terminal_alive(self.terminal, 'reading actual synthetic window ID', self.artifacts)
+        proc = Path('/proc') / str(self.terminal.pid)
+        try:
+            if (proc/'exe').resolve(strict=True) != self.executable.resolve(strict=True):
+                return None
+            own = (proc/'environ').read_bytes().split(b'\0')
+            if f"HOME={self.env['HOME']}".encode() not in own or f"XDG_RUNTIME_DIR={self.env['XDG_RUNTIME_DIR']}".encode() not in own:
+                return None
+            children = set()
+            for entry in (proc/'task').glob('*/children'):
+                children.update(entry.read_text().split())
+            for child in children:
+                child_path = Path('/proc') / child
+                if (child_path/'exe').resolve(strict=True) != Path('/bin/sleep').resolve(strict=True):
+                    continue
+                values = (child_path/'environ').read_bytes().split(b'\0')
+                if (f"HOME={self.env['HOME']}".encode() not in values
+                        or f"ALACRITTY_SOCKET={self.socket_path}".encode() not in values
+                        or b'CI_SMOKE_MARKER=kept' not in values):
+                    continue
+                item = next((v for v in values if v.startswith(b'ALACRITTY_WINDOW_ID=')), None)
+                if item:
+                    raw = item.split(b'=', 1)[1].decode('ascii')
+                    if raw.isdigit() and 0 < int(raw) < 2**63:
+                        return raw
+        except (FileNotFoundError, ProcessLookupError, UnicodeError):
+            return None
         return None
 
+    def _summary(self, target):
+        try:
+            actual = query_real_runtime(self.executable, self.socket_path, self.env, target)
+            return {'background': color(actual['colors']['primary']['background']),
+                    'imports': actual.get('general', {}).get('import'),
+                    'liveReload': actual.get('general', {}).get('live_config_reload'),
+                    'fontSize': actual.get('font', {}).get('size'),
+                    'windowTitle': actual.get('window', {}).get('identity', {}).get('title')}
+        except (AssertionError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+            return {'error': f'{type(error).__name__}: {str(error)[:512]}'}
 
-def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_path, env):
+    def sample(self):
+        require_terminal_alive(self.terminal, 'reading actual runtime colors', self.artifacts)
+        return {'pid': self.terminal.pid, 'windowId': self.window_id,
+                'global': self._summary('-1'), 'window': self._summary(self.window_id)}
+
+    def _record(self, phase, root, active, observed, expected=None, matched=None):
+        entry = {'phase': phase, 'time': time.time(), 'runtime': observed,
+                 'root': file_state(root), 'active': file_state(active) if active and active.exists() else None,
+                 'expected': expected, 'matched': matched}
+        with (self.artifacts/'runtime-auto.jsonl').open('a', encoding='utf-8') as file:
+            file.write(json.dumps(entry, ensure_ascii=False)+'\n')
+
+    def record(self, phase, root, active=None):
+        observed = self.sample()
+        self._record(phase, root, active, observed)
+        return observed
+
+    def wait(self, phase, root, active, background, timeout=30):
+        expected_imports = tomllib.loads(root.read_text(encoding='utf-8')).get('general', {}).get('import', [])
+        expected = {'background': background, 'imports': expected_imports,
+                    'liveReload': True, 'fontSize': 15.5, 'windowTitle': 'Native smoke fixture'}
+        last = None
+        def ready():
+            nonlocal last
+            last = self.sample()
+            return last['global'] == expected and last['window'] == expected
+        try:
+            wait_for(phase, ready, timeout=timeout)
+        except TimeoutError as error:
+            self._record(phase, root, active, last, expected, False)
+            raise AssertionError(f'{error}; expected actual global and fixture window: {expected}; last observation: {last}') from error
+        self._record(phase, root, active, last, expected, True)
+        return last
+
+
+def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_path, env,
+                  terminal, artifacts, reload_policy):
     """AUTO01 always; native portal and real terminal transitions only on private bus."""
     nav(wd, 'Themes')
     wait_for('manual color policy shown', lambda: visible(wd, testid('auto-manual')))
@@ -736,6 +873,9 @@ def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_pa
         print('NOT RUN AUTO04/AUTO07 OS transitions: --require-system-appearance not supplied', flush=True)
         return evidence
 
+    check(reload_policy == 'metadata-notification', 'Approved root metadata policy must be explicit')
+    probe = RuntimeProbe(executable, env, terminal, socket_path, artifacts)
+    probe.record('pre-enable original actual terminal', root)
     original_root_text = root.read_text(encoding='utf-8')
     original_root = tomllib.loads(original_root_text)
     wait_for('app reports real private portal Dark', lambda: wd.read_dom(
@@ -748,12 +888,21 @@ def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_pa
     expected = {'light': primary_bg(light), 'dark': primary_bg(dark)}
     check(expected['light'] != expected['dark'], 'Chosen themes have indistinguishable background')
     click(wd, testid('auto-follow'))
+    opt_in = testid('auto-root-metadata-reload')
+    wait_for('optional metadata notification offered', lambda: visible(wd, opt_in))
+    check(wd.read_dom('return document.querySelector(arguments[0])?.checked===false;',opt_in),
+          'Root metadata notification should default OFF')
+    click(wd, opt_in)
+    wait_for('explicit metadata notification consent checked', lambda: wd.read_dom(
+        'return document.querySelector(arguments[0])?.checked===true;',opt_in))
     native_select(wd, testid('auto-light'), light)
     native_select(wd, testid('auto-dark'), dark)
     wait_for('two-slot draft enables Save', wd.save_enabled)
     assert_hashes(default_snapshot, 'Selecting auto slots wrote actual files before Save')
     click(wd, '[data-guide="save"]')
     wait_for('first auto authorization review', lambda: visible(wd, testid('auto-confirm')))
+    check(wd.read_dom('const d=document.querySelector("dialog.auto-review[open]");return !!d&&d.textContent.includes("You explicitly selected compatibility reload")&&d.textContent.includes("modification timestamp")&&d.textContent.includes("External file watchers");'),
+          'Authorization review did not disclose timestamp-only root notification and watcher effects')
     assert_hashes(default_snapshot, 'Auto plan creation wrote actual files')
     click(wd, testid('auto-cancel'))
     wait_for('auto plan canceled', lambda: not visible(wd, testid('auto-confirm')))
@@ -763,70 +912,89 @@ def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_pa
     click(wd, testid('auto-confirm'))
     active = wait_for('real managed active file imported', lambda: find_active(root))
     wait_clean(wd, root)
+    wait_for('explicit compatibility permission shown for managed profile', lambda: 'Compatibility reload authorized' in wd.text())
     other_snapshot = {p: h for p, h in default_snapshot.items() if p != str(root)}
     assert_hashes(other_snapshot, 'Auto enable modified original preset/import files')
-    # Real system signal was set dark before the app booted. Verify both the
-    # effective on-disk managed import and existing running Alacritty window.
+    # Initial dark equals the pre-enable palette. Prove actual managed import,
+    # not just unchanged color, using both real global and exact window IPC.
+    probe.record('post-enable original actual terminal', root, active)
     root_enabled = digest(root)
+    slots = {mode: active.parent/f'{mode}.toml' for mode in ('light','dark')}
+    slot_state = {mode: file_state(path) for mode,path in slots.items()}
     wait_for('initial OS dark color written', lambda: primary_bg(active) == expected['dark'])
-    wait_for('actual Alacritty live dark background', lambda:
-             actual_background(executable, socket_path, env) == expected['dark'], timeout=30)
+    check(active.read_bytes() == slots['dark'].read_bytes(), 'Initial active file does not equal exact Dark slot')
+    probe.wait('initial actual managed dark import and window', root, active, expected['dark'])
+    same_pid = terminal.pid
     for index in range(10):
         mode = 'light' if index % 2 == 0 else 'dark'
+        before_root = file_state(root)
         portal.set_appearance(mode)
         wait_for(f'actual managed active {mode} {index+1}/10', lambda:
                  primary_bg(active) == expected[mode], timeout=30)
-        wait_for(f'actual Alacritty terminal {mode} {index+1}/10', lambda:
-                 actual_background(executable, socket_path, env) == expected[mode], timeout=30)
-        check(digest(root) == root_enabled, 'OS event rewrote root rather than only managed active')
+        probe.wait(f'actual Alacritty terminal {mode} {index+1}/10', root, active, expected[mode])
+        check(terminal.pid == same_pid and terminal.poll() is None, 'Terminal restarted during actual system transitions')
+        assert_root_policy(before_root, file_state(root), True)
+        check(digest(root) == root_enabled, 'OS event rewrote root rather than only managed active bytes')
+        check(active.read_bytes() == slots[mode].read_bytes(), 'Managed active bytes do not match selected slot exactly')
+        check({m: file_state(p) for m,p in slots.items()} == slot_state, 'OS event modified slot snapshots')
         assert_hashes(other_snapshot, f'OS event {index+1}/10 changed original preset/import files')
     # Real same-value system setting must not trigger any periodic rewrite. Do
     # not claim a duplicate signal was emitted by the portal, merely no rewrite.
-    before = (digest(active), active.stat().st_mtime_ns)
+    before = file_state(active)
+    before_root = file_state(root)
     portal.set_appearance('dark')
     time.sleep(2)
-    check((digest(active), active.stat().st_mtime_ns) == before,
-          'Idle identical OS appearance rewrote managed active')
+    check(file_state(active) == before, 'Idle identical OS appearance rewrote managed active')
+    assert_root_policy(before_root, file_state(root), False)
     evidence.append('AUTO02/03 explicit review, actual active import and original hashes')
-    evidence.append('AUTO04 ten actual private portal transitions, real Alacritty runtime IPC target')
-    print('PASS 10 real system portal transitions and existing actual terminal color; only active file changes', flush=True)
+    evidence.append('AUTO04 ten actual private portal transitions on same process, global and exact window IPC, opted-in root metadata only')
+    print('PASS 10 genuine portal transitions, same actual terminal process/window and root bytes/inode/permissions unchanged', flush=True)
 
     # Saving a non-active slot is a real transaction but must not rewrite the
     # active (dark) import. The next actual OS light event uses the new palette.
     alternate = app.parent/'themes'/'solarized_light.toml'
     alternate_bg = primary_bg(alternate)
     check(alternate_bg != expected['light'], 'Alternate non-active test palette not distinct')
-    before = (digest(active), active.stat().st_mtime_ns)
+    before = file_state(active)
+    before_root = file_state(root)
     native_select(wd, testid('auto-light'), alternate)
     wait_for('non-active slot draft available', wd.save_enabled)
     click(wd, '[data-guide="save"]')
     click(wd, testid('auto-confirm'))
     wait_clean(wd, root)
-    check((digest(active), active.stat().st_mtime_ns) == before,
-          'Saving a non-active palette rewrote managed active file')
+    check(file_state(active) == before, 'Saving a non-active palette rewrote managed active file')
+    assert_root_policy(before_root, file_state(root), False)
     check(digest(root) == root_enabled, 'Saving a non-active palette rewrote root')
     assert_hashes(other_snapshot, 'Saving a non-active palette touched original/preset files')
     expected['light'] = alternate_bg
     click(wd, testid('auto-pause'))
-    paused = digest(active)
+    paused = file_state(active)
+    before_root = file_state(root)
     portal.set_appearance('light')
     time.sleep(2)
-    check(digest(active) == paused, 'Paused policy wrote managed active')
+    check(file_state(active) == paused, 'Paused policy wrote managed active')
+    assert_root_policy(before_root, file_state(root), False)
     click(wd, testid('auto-resume'))
     wait_for('resume applies latest actual system signal', lambda: primary_bg(active) == expected['light'])
+    probe.wait('actual resumed window Light', root, active, expected['light'])
+    assert_root_policy(before_root, file_state(root), True)
     nav(wd, 'Font')
     wd.fill('input[aria-label="Font size"]', '14')
     wait_for('actual config draft remains dirty', wd.save_enabled)
-    paused = digest(active)
+    paused = file_state(active)
+    before_root = file_state(root)
     portal.set_appearance('dark')
     time.sleep(2)
-    check(digest(active) == paused, 'OS event wrote while local editor draft was dirty')
+    check(file_state(active) == paused, 'OS event wrote while local editor draft was dirty')
+    assert_root_policy(before_root, file_state(root), False)
     check(wd.save_enabled(), 'OS event discarded pending editor draft')
     click(wd, 'button[title="Reload configuration"]')
     wait_for('dirty reload guard', lambda: wd.editor_state()['dialogOpen'])
     click_text(wd, 'Discard', dialog=True)
     wait_clean(wd, root)
     wait_for('discard/resume applies latest system event', lambda: primary_bg(active) == expected['dark'])
+    probe.wait('actual discarded draft now resumes Dark', root, active, expected['dark'])
+    assert_root_policy(before_root, file_state(root), True)
     check(digest(root) == root_enabled, 'Dirty edit/discard rewrote root')
     assert_hashes(other_snapshot, 'Dirty/resume touched original import or preset')
     evidence.append('AUTO07 dirty/pause and discard applies latest pending OS event')
@@ -846,20 +1014,23 @@ def auto_workflow(wd, root, default_snapshot, app, portal, executable, socket_pa
           'Restore-original lost original import order or non-target fields/comment')
     assert_hashes(other_snapshot, 'Restore-original wrote original import/preset files')
     default_snapshot[str(root)] = digest(root)
-    old_hash = digest(root)
-    disabled_active = digest(active) if active.is_file() else None
+    probe.wait('actual window restored original imported palette', root, None, primary_bg(dark))
+    disabled_root = file_state(root)
+    disabled_active = file_state(active) if active.is_file() else None
     portal.set_appearance('light')
     time.sleep(2)
-    check(digest(root) == old_hash, 'Disabled policy still writes root on OS event')
+    check(file_state(root) == disabled_root, 'Disabled policy still writes root on OS event')
     if disabled_active is not None:
-        check(digest(active) == disabled_active, 'Disabled policy still rewrites managed file')
+        check(file_state(active) == disabled_active, 'Disabled policy still rewrites managed file')
     assert_hashes(default_snapshot, 'Disabled policy modified original files')
     evidence.append('AUTO09 disable restore-original and stopped policy')
     return evidence
 
 
-def run_v13(wd, directory, root, saved_hashes, app, portal, executable, socket_path, env):
-    evidence = auto_workflow(wd, root, saved_hashes, app, portal, executable, socket_path, env)
+def run_v13(wd, directory, root, saved_hashes, app, portal, executable, socket_path, env,
+            terminal, artifacts, reload_policy):
+    evidence = auto_workflow(wd, root, saved_hashes, app, portal, executable, socket_path, env,
+                             terminal, artifacts, reload_policy)
     work_id, work_root, inherited = profile_workflow(wd, directory, root, saved_hashes)
     profile_launch_workflow(wd, work_id, work_root, inherited, root, executable, env, saved_hashes)
     doctor_workflow(wd, work_id, work_root, inherited, saved_hashes)

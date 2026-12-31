@@ -1,6 +1,6 @@
 # 实施计划与任务拆解
 
-状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端 head dc19b47，待维护者合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 继续验证，38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
+状态：PRD v1.3 Approved；D13 冻结规范已提交独立文档 PR #3（远端 head dc19b47，待维护者合并）；S13、三后端及三 UI 已进入集成，模块级部分测试已完成，X13/V13 首轮真实 CI 失败进入 R2，09:43 UTC 产品负责人批准可选 root mtime 兼容通知（默认严格），38 项新增完整验收仍 Not run。v1.2 重构已合并上游、常规 CI 和 Linux GUI/IPC 成功，完整原生多平台验收保留缺口。PRD 是范围依据，设计与验收不另设矛盾规则。
 
 ## 当前 v1.3 阶段与任务
 
@@ -10,7 +10,7 @@
 | S13 | D13 | 共用 GraphRevision、路径身份、只读 provenance、单写者/事务与隔离 fixture、native recursion=5 修复、备份/错误 DTO | DC02–08, AUTO03/06–08, PRF02–07/12–13 | Done（共用合同、fixture 和写入保护；全量验收另计） |
 | DC-B | S13 | 版本化 schema、源码跨度、静态诊断/覆盖、迁移安全暂存/真实 CLI 与 diff、限额/隐私 | DC01–10/12 | In progress |
 | PF-B | S13 | manifest、固定 Default/原生发现及无配置显式创建、注册/深拷贝/共享、原子目录导入导出、结构化原生启动 | PRF01–13 | In progress |
-| AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup | AUTO01–11 | In progress |
+| AT-B | S13 + PF-B identity contract | 颜色槽/active 文件、OS signal adapter、后台权限、pause/resume、冲突及 close cleanup；严格默认一次完整进程重启、可选安全 Root mtime-only 通知 | AUTO01–11 | In progress |
 | UI-D | S13 DTO + DC-B | Doctor summary/detail/filters/fix preview/migration | DC01/07/09–11 | In progress |
 | UI-P | S13 DTO + PF-B | Profile selector/manage/dirty/launch/portability, 六页共用状态 | PRF01–14 | In progress |
 | UI-A | S13 DTO + AT-B | Themes 设置、双槽预览、状态、暂停恢复、关闭确认 | AUTO01–12 | In progress |
@@ -24,7 +24,7 @@
 - 集成验收前避免直接 master 更新；master push 会发布 rolling prerelease。验证完整后由维护者确认是否批准稳定发布。
 
 ### 下次第一步
-本地集成源码 f18492a 已完成真实 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归；下一步复核独立代码 Draft PR 的常规 CI 与真实 Linux 原生 GUI/XDG Settings portal/Alacritty IPC，修复实测发现的问题再逐项记录。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
+本地 f18492a 轮次的 Tauri 编译/链接、严格 Clippy、73 项原生单测、49 项 core 与 8 组前端回归已通过；远端 head 90f69e4 首轮实际 macOS Doctor 路径别名失败和 Linux 首次实际已有窗口重载超时。R2 修复 Doctor 与已批准通知/状态等后重新执行最新完整测试；真实 Linux 需分别覆盖严格默认一次完整进程重启及兼容同一旧窗口不重启各 10 次 OS 切换、Root 数据/身份/权限/mtime 检查。具体证据见 VERIFICATION。对 3 平台实际 GUI、Wayland、后台登录及卸载等缺口继续 V13。任何未执行条件仍 Not run，不发布或合并冒充完整验收。
 
 
 ## v1.2 历史阶段与任务（保留追溯）
@@ -57,3 +57,5 @@
 5. 同一个 PR 更新所有受影响的活跃文档和 HANDOFF。设计改变需先更新 PRD 与验收标准并获同意，不让旧版与新版同时被描述为当前实现。
 
 v1.2 已合并上游，历史首轮及 CI 修复证据见 [HANDOFF](HANDOFF.md) 和 [VERIFICATION](VERIFICATION.md)。v1.3 独立文档 PR #3 先行，功能 PR 在已冻结文档之后推进；维护者负责合并与发布。开发阶段不使用预估完成时间承诺，按上述实测关卡推进。
+
+R2 本地源码 `38a7432` 已完成 77 项原生单测、49 项核心、8 组前端与严格检查；下一步执行 PR #4 当前 head 真实 Linux 既有终端 opt-in 10 轮及常规三平台 CI；严格默认模式重启后实机十轮及其余平台仍待验。
