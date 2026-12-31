@@ -5,6 +5,14 @@ import assert from "node:assert/strict";
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const themesCss = readFileSync(new URL("../src/pages/colors-themes.css", import.meta.url), "utf8");
 assert.match(themesCss, /\.themes-page \.tile:not\(:disabled\):hover \.tilemeta small\s*\{\s*color:\s*var\(--secondary\)/);
+// A flex summary suppresses the browser's default marker; retain an explicit,
+// semantic-token disclosure icon in both states and a visible keyboard focus ring.
+const doctorCss = readFileSync(new URL("../src/ui/doctor.css", import.meta.url), "utf8");
+const doctorTsx = readFileSync(new URL("../src/ui/ConfigDoctor.tsx", import.meta.url), "utf8");
+assert.match(doctorTsx, /<ChevronDown\s+aria-hidden="true"[^>]+className="doctor-disclosure"/);
+assert.match(doctorCss, /\.doctor-disclosure\{[^}]*color:var\(--secondary\)/);
+assert.match(doctorCss, /\.doctor-item\[open\] \.doctor-disclosure\{[^}]*rotate\(180deg\)/);
+assert.match(doctorCss, /\.doctor-item summary:focus-visible\{[^}]*outline:2px solid var\(--ring\)/);
 const pairs = [
   ["text", "surface", 4.5], ["secondary", "surface", 4.5], ["muted", "surface", 4.5],
   ["secondary", "hover", 4.5], ["muted", "side", 4.5], ["muted", "app", 4.5], ["accent", "selected", 4.5],

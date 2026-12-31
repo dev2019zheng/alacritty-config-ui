@@ -25,12 +25,27 @@ def testid(value):
     return f'[data-testid="{value}"]'
 
 
+VISIBILITY_ASSERTION = '''
+const e=document.querySelector(arguments[0]);
+if(!e||!e.isConnected)return false;
+// WebKit can expose non-zero layout boxes for descendants of collapsed
+// details. Only the first summary (and its descendants) is interactable.
+for(let ancestor=e;ancestor;ancestor=ancestor.parentElement){
+    if(ancestor.hidden||ancestor.matches("dialog:not([open])"))return false;
+    if(ancestor.matches("details:not([open])")){
+        const summary=[...ancestor.children].find(child=>child.tagName==="SUMMARY");
+        if(!summary||!summary.contains(e))return false;
+    }
+    const style=getComputedStyle(ancestor);
+    if(style.display==="none"||style.visibility==="hidden"||style.contentVisibility==="hidden")return false;
+}
+const rect=e.getBoundingClientRect();
+return rect.width>0&&rect.height>0;
+'''
+
+
 def visible(wd, selector):
-    return wd.read_dom(
-        'const e=document.querySelector(arguments[0]);'
-        'if(!e)return false;const s=getComputedStyle(e),r=e.getBoundingClientRect();'
-        'return s.visibility!=="hidden"&&s.display!=="none"&&r.width>0&&r.height>0;', selector
-    )
+    return wd.read_dom(VISIBILITY_ASSERTION, selector)
 
 
 def enabled(wd, selector):
@@ -42,6 +57,17 @@ def enabled(wd, selector):
 def click(wd, selector, description=None):
     wait_for(description or selector, lambda: enabled(wd, selector))
     wd.click(selector)
+
+
+def open_details(wd, selector):
+    """Actual summary click, not a JS mutation or a hidden rect assertion."""
+    summary = selector + ' > summary'
+    wait_for(f'disclosure visible: {selector}', lambda: visible(wd, summary))
+    def expanded():
+        return wd.read_dom('return document.querySelector(arguments[0])?.open===true;', selector)
+    if not expanded():
+        click(wd, summary)
+    wait_for(f'disclosure physically expanded: {selector}', expanded)
 
 
 def click_text(wd, label, *, dialog=False):
@@ -434,18 +460,22 @@ def doctor_workflow(wd, work_id, work_root, inherited, default_snapshot):
     click(wd, testid('doctor-scan'))
     wait_for('Doctor completes scan', lambda: visible(wd, testid('doctor-diagnostics')))
     legacy = '[data-testid="doctor-diagnostic"][data-code="legacyReload"]'
-    if not visible(wd, testid('doctor-fix-preview')):
-        click(wd, legacy + ' > summary')
-    check(work_root.name in wd.text() or str(work_root) in wd.text(),
-          'Doctor failed to identify actual source file')
-    click(wd, testid('doctor-fix-preview'))
+    preview = legacy + ' ' + testid('doctor-fix-preview')
+    wait_for('visible legacy diagnostic disclosure indicator', lambda: visible(wd, legacy + ' .doctor-disclosure'))
+    open_details(wd, legacy)
+    check(wd.read_dom(
+        'const d=document.querySelector(arguments[0]);return !!d?.open&&[...d.querySelectorAll("code")].some(c=>c.textContent.trim()===arguments[1]);',
+        legacy, str(work_root)
+    ), 'Expanded Doctor diagnostic failed to identify exact actual source file')
+    click(wd, preview)
     wait_for('explicit Doctor fix preview', lambda: visible(wd, testid('doctor-fix-apply')))
     click(wd, testid('doctor-fix-cancel'))
     wait_for('canceled Doctor plan closes', lambda: not visible(wd, testid('doctor-fix-apply')))
     check(not wd.save_enabled(), 'Canceled Doctor fix dirtied draft')
     assert_hashes(initial, 'Doctor scan/preview/cancel modified local files')
     assert_hashes(default_snapshot, 'Doctor scanned Work but modified Default')
-    click(wd, testid('doctor-fix-preview'))
+    open_details(wd, legacy)
+    click(wd, preview)
     wait_for('second Doctor plan preview', lambda: visible(wd, testid('doctor-fix-apply')))
     # Synthetic external edit AFTER the plan. It is not authorization for the
     # old plan to overwrite the file. The user must get a fresh scan/review.
@@ -479,10 +509,9 @@ def doctor_workflow(wd, work_id, work_root, inherited, default_snapshot):
     wait_clean(wd, work_root)
     click(wd, testid('doctor-scan'))
     wait_for('fresh Doctor scan result', lambda: visible(wd, testid('doctor-diagnostics')))
-    if not visible(wd, testid('doctor-fix-preview')):
-        click(wd, legacy + ' > summary')
-    wait_for('fresh Doctor fix', lambda: enabled(wd, testid('doctor-fix-preview')))
-    click(wd, testid('doctor-fix-preview'))
+    open_details(wd, legacy)
+    wait_for('fresh Doctor fix', lambda: enabled(wd, preview))
+    click(wd, preview)
     click(wd, testid('doctor-fix-apply'))
     wait_for('accepted Doctor fix is draft only', wd.save_enabled)
     assert_hashes(changed, 'Accepting Doctor plan wrote file before explicit Save')
@@ -512,7 +541,7 @@ def doctor_workflow(wd, work_id, work_root, inherited, default_snapshot):
         click(wd, testid('doctor-scan'))
         wait_for('actual missing-import diagnostic', lambda:
                  visible(wd, '[data-testid="doctor-diagnostic"][data-code="missing"]'))
-        click(wd, '[data-testid="doctor-diagnostic"][data-code="missing"] > summary')
+        open_details(wd, '[data-testid="doctor-diagnostic"][data-code="missing"]')
         check('intentionally-missing.toml' in wd.text(), 'Missing imported pathname not presented')
         assert_hashes(missing, 'Missing-import scan rewrote fixture')
         assert_hashes(default_snapshot, 'Missing Work import scan changed Default')
@@ -707,6 +736,19 @@ def default_workflow(wd, work_id, work_root, inherited, default_root, default_sn
     print('PASS Default retained; custom unregister leaves files; virtual Default does not write until explicit create', flush=True)
 
 
+def exact_mounts(mountinfo, path):
+    """Read only the mount records whose decoded mountpoint is exactly path."""
+    def unescape(value):
+        return re.sub(r'\\([0-7]{3})', lambda match: chr(int(match.group(1), 8)), value)
+    matches = []
+    for line in mountinfo.splitlines():
+        left, separator, right = line.partition(' - ')
+        before, after = left.split(), right.split()
+        if separator and len(before) >= 5 and len(after) >= 3 and unescape(before[4]) == str(path):
+            matches.append((after[0], unescape(after[1]), after[2]))
+    return matches
+
+
 class PrivatePortal:
     """Real portal provider isolated from host settings, shared with test app."""
     def __init__(self, env):
@@ -739,8 +781,72 @@ class PrivatePortal:
         self.env['DBUS_SESSION_BUS_ADDRESS'] = address
         self.set_appearance('dark')
 
+    def _document_mount(self):
+        runtime = Path(self.env['XDG_RUNTIME_DIR'])
+        home = Path(self.env['HOME'])
+        root = runtime.parent
+        # This test's private tempfile uses sibling HOME/runtime dirs. Never
+        # unmount a caller's real runtime or follow an arbitrary symlink.
+        check(runtime.is_absolute() and runtime.name == 'runtime' and home.parent == root
+              and home.name == 'home' and root.name.startswith('alacritty-ui-')
+              and root.parent.resolve(strict=True) == Path('/tmp').resolve(strict=True)
+              and not root.is_symlink() and not runtime.is_symlink()
+              and root.stat().st_uid == os.getuid() and runtime.stat().st_uid == os.getuid(),
+              'Refusing document-portal cleanup outside the exact private smoke fixture')
+        doc = runtime/'doc'
+        def mounted():
+            return exact_mounts(Path('/proc/self/mountinfo').read_text(encoding='utf-8'), doc)
+        return doc, mounted
+
+    def _unmount_documents(self):
+        doc, mounted = self._document_mount()
+        before = mounted()
+        if not before:
+            return
+        # The private document portal can outlive the bus long enough to
+        # leave a disconnected FUSE mount (R3 Errno 103 in tempfile cleanup).
+        # Only the known portal mount at the exact synthetic doc pathname
+        # may be detached. No sudo, recursive unmount or host cleanup.
+        def verify(records):
+            check(len(records) == 1 and records[0][0] == 'fuse.portal'
+                  and records[0][1] == 'portal',
+                  'Refusing to unmount an unexpected filesystem at private doc path')
+            owners = [option for option in records[0][2].split(',') if option.startswith('user_id=')]
+            check(not owners or owners == [f'user_id={os.getuid()}'],
+                  'Refusing to unmount a portal owned by another user')
+        verify(before)
+        tool = shutil.which('fusermount3') or shutil.which('fusermount')
+        check(tool, 'Install fuse3 to clean up the fixture-private document portal')
+        last_error = ''
+        for extra in ([], ['-z']):
+            records = mounted()
+            if not records:
+                return
+            verify(records)
+            result = subprocess.run([tool, '-u', *extra, str(doc)], env=self.env,
+                                    capture_output=True, text=True, timeout=8)
+            last_error = result.stderr[:512]
+            if result.returncode == 0:
+                try:
+                    wait_for('private document FUSE unmounted', lambda: not mounted(), timeout=3)
+                    return
+                except TimeoutError:
+                    pass
+        check(not mounted(), f'Could not detach the exact private document portal: {last_error}')
+
     def close(self):
-        stop_process(self.process)
+        if self.process is None:
+            return
+        try:
+            # Prefer graceful detach while the owning service still answers.
+            self._unmount_documents()
+        except (OSError, AssertionError, subprocess.TimeoutExpired) as error:
+            print(f'Private portal pre-stop cleanup: {error}; retry after stopping isolated bus', flush=True)
+        finally:
+            stop_process(self.process)
+        # Confirm no private FUSE remains, including a disconnected mount.
+        # Do not mark successful cleanup unless actually absent.
+        self._unmount_documents()
 
     def read_appearance(self):
         result = subprocess.run([

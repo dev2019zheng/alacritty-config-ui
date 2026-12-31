@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {open} from "@tauri-apps/plugin-dialog";
-import {Activity,FolderOpen,Search} from "lucide-react";
+import {Activity,ChevronDown,FolderOpen,Search} from "lucide-react";
 import type {ConfigStateDto} from "../types/config";
 import type {RuntimeInfo,Translate} from "./contracts";
 import {isTauriRuntime} from "../lib/commands";
@@ -125,7 +125,7 @@ export function ConfigDoctor({config,runtime,busy,t,flushDraft,stageFix,openMigr
       <div className="doctor-filters"><label>{t("Severity","严重程度")} <select data-testid="doctor-severity" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="all">{t("All","全部")}</option>{["error","warning","info"].map(s=><option key={s} value={s}>{severityLabel(s,t)}</option>)}</select></label><label>{t("Source","来源")} <select value={file} onChange={e=>setFile(e.target.value)}><option value="all">{t("All files","所有文件")}</option>{[...new Set(report.diagnostics.map(d=>d.file))].map(f=><option key={f} value={f}>{f.split(/[\\/]/).pop()}</option>)}</select></label></div>
       {!rows.length&&<p className="muted">{t("No findings in this filter. Other native settings are not guaranteed valid.","此筛选无发现；不代表所有原生配置均有效。")}</p>}
       {rows.map((d,i)=>{const e=explanation[d.code]??[d.code,d.code,t("Review source.","检查源文件。"),t("Review source.","检查源文件。")];return <details className="doctor-item" key={`${d.code}-${d.file}-${i}`} data-testid="doctor-diagnostic" data-code={d.code}>
-        <summary><span className={`doctor-severity ${d.severity}`}>{severityLabel(d.severity,t)}</span><strong>{t(e[0],e[1])}</strong><small>{d.fieldPath??d.file.split(/[\\/]/).pop()}{d.span?`:${d.span.line}:${d.span.column}`:""}</small></summary>
+        <summary><span className={`doctor-severity ${d.severity}`}>{severityLabel(d.severity,t)}</span><strong>{t(e[0],e[1])}</strong><small>{d.fieldPath??d.file.split(/[\\/]/).pop()}{d.span?`:${d.span.line}:${d.span.column}`:""}</small><ChevronDown aria-hidden="true" size={16} className="doctor-disclosure"/></summary>
         <div className="doctor-item-body"><code title={d.file}>{d.file}</code><p className="muted">{d.span?t(`Line ${d.span.line}, column ${d.span.column}`,`第 ${d.span.line} 行 / ${d.span.column} 列`):t("Exact position unknown","精确位置未知")}</p><p>{t(e[2],e[3])}</p>{d.relatedSources.map((p,index)=><code key={`${index}-${p}`}>{p}</code>)}{d.fixability==="preview"&&<button data-testid="doctor-fix-preview" className="outline" disabled={stale||blocked} onClick={()=>void previewFix()}>{t("Preview safe fix","预览安全修复")}</button>}</div>
       </details>;})}
       <details className="advanced"><summary>{t("Import provenance","导入来源链")} ({report.sources.length})</summary><div className="advanced-body">{report.sources.map((s,i)=><div className="doctor-source-record" key={i}><code>{s.depth} · {s.file}</code><small className="muted">{statusLabel(s.status,t)}{s.parent&&` · ${s.parent}`}</small></div>)}</div></details>

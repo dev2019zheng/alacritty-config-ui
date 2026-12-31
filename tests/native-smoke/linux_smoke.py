@@ -16,6 +16,7 @@ import signal
 import socket
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
@@ -456,6 +457,9 @@ def run(args):
     executable = args.alacritty.resolve(strict=True)
     artifacts = args.artifacts.resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
+    # A local rerun may reuse its output directory. Never leave an earlier
+    # run's success marker if this run fails before completing cleanup.
+    (artifacts / "result.json").unlink(missing_ok=True)
     driver_binary = shutil.which("tauri-driver")
     native_driver = shutil.which("WebKitWebDriver")
     check(driver_binary and native_driver, "Install pinned tauri-driver and WebKitWebDriver")
@@ -504,23 +508,40 @@ def run(args):
                     from v13_smoke import run_v13
                     scope += run_v13(wd, directory, root, saved_hashes, app, portal,
                                      executable, socket_path, env, terminal, artifacts, args.auto_reload_policy)
-                (artifacts / "result.json").write_text(json.dumps({
+                result_record = {
                     "result": "pass", "fixture": "synthetic", "preset": THEME_FILENAME,
                     "custom": custom.name, "alacritty": "0.17.0",
                     "scope": scope,
                     "systemAppearanceTransitions": "tested on real private portal" if portal else "not run",
                     "autoReloadPolicy": args.auto_reload_policy if portal else "not run",
-                }, indent=2), encoding="utf-8")
+                }
             except BaseException:
                 (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
                 wd.diagnostics(artifacts)
                 raise
             finally:
-                wd.close()
-                stop_process(terminal)
-                stop_process(driver)
+                # Continue all confined cleanup even if another cleanup step
+                # fails. Keep the original GUI failure and cleanup diagnostic
+                # separate, and never publish a success artifact before cleanup.
+                active_failure = sys.exc_info()[0] is not None
+                cleanup_errors = []
+                tasks = [('WebDriver', wd.close),
+                         ('fixture terminal', lambda: stop_process(terminal)),
+                         ('fixture driver', lambda: stop_process(driver))]
                 if portal is not None:
-                    portal.close()
+                    tasks.append(('private document portal', portal.close))
+                for name, cleanup in tasks:
+                    try:
+                        cleanup()
+                    except Exception as error:
+                        cleanup_errors.append(f'{name}: {type(error).__name__}: {error}')
+                if cleanup_errors:
+                    (artifacts / "cleanup-error.txt").write_text("\n".join(cleanup_errors), encoding="utf-8")
+                    if not active_failure:
+                        raise RuntimeError("Native smoke cleanup failed: " + "; ".join(cleanup_errors))
+    # Only now has the private tempfile and all owned process/mount cleanup
+    # succeeded. A late cleanup exception must not leave a pass result.json.
+    (artifacts / "result.json").write_text(json.dumps(result_record, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
