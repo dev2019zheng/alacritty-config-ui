@@ -1,9 +1,10 @@
 # 项目文档索引与规范
 
-本目录是开发文档的唯一活跃入口。旧版本通过 Git 历史查看；不要另存 README-old、PRD-final-final 或与当前文档冲突的设计稿。设计文件或验收截图可按任务 ID 放入 docs/assets/ 或在 PR 中引用，保留可溯源 commit 与平台说明。
+本目录是开发文档的唯一活跃入口。当前已批准基线为 v1.2；[v1.3 提案](proposals/v1.3/PRD.md) 是独立 Draft（待批准），不覆盖已批准基线。获批后将提案晋升到对应活跃文档并删除临时提案副本。旧版本通过 Git 历史查看；不要另存 README-old、PRD-final-final 或与当前文档冲突的设计稿。设计文件或验收截图可按任务 ID 放入 docs/assets/ 或在 PR 中引用，保留可溯源 commit 与平台说明。
 
 | 文档 | 内容 | 状态更新时机 |
 |---|---|---|
+| [v1.3 Draft（PRD / 规范 / 验收 / 拆解 / 原型）](proposals/v1.3/PRD.md) | Doctor、自动明暗、Profiles；待产品负责人确认 | 评审批复后晋升活跃文档 |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 上游版本兼容性审查与批准范围 | 上游正式版更新、扩展范围获批 |
 | [PRD.md](PRD.md) | 目标、范围、每页功能和流程、批准决策 | 需求或产品决策变更；由维护者批准 |
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | 明暗两套应用主题、布局、组件、文案规范 | 视觉/交互方案变化时 |

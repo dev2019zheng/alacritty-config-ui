@@ -1,8 +1,14 @@
-# v1.2 实施验收记录（CI 修复轮）
+# v1.2 实施验收记录（CI 修复轮与合并发布）
 
-日期：2026-12-30。对应 [验收矩阵](ACCEPTANCE.md) 全部 85 项；实现分支 `feat/ui-redesign`，功能集成基线 `30fa357`。本记录区分已运行的部分证据与每项完整验收，不能用单元测试或浏览器示例当作真实 Alacritty GUI 通过。
+更新：2026-12-31 UTC。对应 [验收矩阵](ACCEPTANCE.md) 全部 85 项；实现分支 `feat/ui-redesign`，功能集成基线 `30fa357`。本记录区分已运行的部分证据与每项完整验收，不能用单元测试或浏览器示例当作真实 Alacritty GUI 通过。
 
-## 已实际取得的证据
+## 最终 R4 与发布结果（2026-12-31 UTC）
+
+- R4 head `392e97b1d915bbb484b15eea4c90b7c6ed43b744`，tree `a31bf37abe87658d39c098983a4e2d4dbedf4045`；[常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257790) 成功（npm ci/typecheck/build、7 组前端测试、26 对比度检查、Rustfmt/严格 Clippy、macOS/Linux 各 45 native Pass/1 ignored，Windows 41 Pass/1 ignored、41 核心测试 Pass、174/174 主题回写及源哈希，以及 macOS/Windows/Linux package smoke）。[原生 Linux GUI/IPC](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/job/163746863761) 成功：首次邀请、可选五步引导无写入、实际主题选择 Save、复制/保存/重载、真实导入与 preset hash、Alacritty 0.17 Unix 全局 socket 实际只读 IPC（运行字号与草稿不同、未报告键鼠字段，原配置不变）。[诊断产物](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52892257727/artifacts/18299547705)。
+- 上游 PR #2 于 03:39 UTC 合并 `b7fd7d3cb593bb32f0f8475f2145edd0cec0bb07`，与测试 head 无源码差异；[master CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406496)、[master publish](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/52895406500) 成功，[rolling prerelease](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest)（不是稳定发布，macOS arm64 未签名，版本号仍 0.2.2）。发布不等于 85 项全部 Pass；旧表中的部分证据和 Blocked 含义保持不变。
+- v1.3 是[待评审的新提案](proposals/v1.3/PRD.md)；38 项新增验收独立标 Not run，原型不计作 native Pass。
+
+## 已实际取得的历史证据
 
 - **L（实际构建及编译）**：`npm ci`、`npm run typecheck`、`npm test`、`npm run build`。用真实 Debian GTK/WebKit 开发包解包到私有工作区、真实运行库链接，`cargo check --locked`、`cargo clippy --locked --all-targets --all-features -- -D warnings`、`cargo fmt --all -- --check` 均通过；未修改系统安装。真实 Tauri 原生测试代码成功编译、链接、执行；`cargo build --locked --features tauri/custom-protocol` 成功构建 Linux ELF（动态库解析无缺失），启动失败 Failed to initialize GTK（云端无图形显示）。此为实际带嵌入前端的 debug binary，不是已打包 release。
 - **N（实际 Tauri 链接 Rust 单测）**：`cargo test --locked --all-targets --all-features` 41 Pass、1 Fail（UnixListener::bind 沙箱 EPERM）、1 ignored（需显式指定真实二进制）；`-- --skip explicit_socket_read` 41 Pass、0 Fail、1 ignored、1 filtered。3 个实际安装版本另以 ignored 测试明确传路径/版本，各通过。沙箱限制没有绕开。
