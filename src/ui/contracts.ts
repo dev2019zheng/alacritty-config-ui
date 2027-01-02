@@ -31,6 +31,7 @@ export interface PageProps {
   autoThemePanel?:ReactNode;
   autoManaged?:boolean;
   autoDraftDirty?:boolean;
+  fontDoctor?:ReactNode;
 }
 
 export interface PreviewProps {

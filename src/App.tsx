@@ -22,6 +22,10 @@ import {listProfiles,selectProfile,createDefaultProfile,removeProfile,resolvePro
 import {ProfileSelector,ProfileManager,ProfileLaunchDialog} from "./ui/Profiles";
 import {ConfigDoctor,applyDoctorFix} from "./ui/ConfigDoctor";
 import {useAutoThemeController} from "./pages/AutoThemePanel";
+import {useP0Sources} from "./ui/useP0Sources";
+import {NativePreviewLab,type NativePreviewOpening} from "./ui/NativePreviewLab";
+import {FontDoctor} from "./ui/FontDoctor";
+import {closeAllNativePreviews} from "./lib/p0-native";
 import type {PageId,PageProps} from "./ui/contracts";
 
 const filters=[{name:"Alacritty configuration",extensions:["toml"]}];
@@ -43,6 +47,8 @@ function Editor() {
   const [builtin,setBuiltin]=useState<EditorConfig|null>(null);
   const [candidatePath,setCandidatePath]=useState<string|null>(null);
   const [launchId,setLaunchId]=useState<string|null>(null);
+  const [nativePreviewOpening,setNativePreviewOpening]=useState<NativePreviewOpening|null>(null);
+  const [fontDoctorReveal,setFontDoctorReveal]=useState(0);
   const boundRoot=useRef<string|null>(null);
   const refreshGeneration=useRef(0);
   const pageRef=useRef(page);pageRef.current=page;
@@ -77,6 +83,8 @@ function Editor() {
     },
   });
   const busy=nativeBusy||auto.saving;
+  const p0Sources=useP0Sources({profile:activeProfile,builtIn:builtin,trial:browsing?selected:null,
+    boundRoot:boundRoot.current,auto:auto.previewSources,invalid:invalidFields.size>0,autoBusy:auto.saving},t);
   const controlsBusy=settingControlsBusy(store,page,auto.saving);
   const displayedCurrent=useMemo(()=>current&&store.queuedMerged?{...current,merged:store.queuedMerged}:current,[current,store.queuedMerged]);
   const dirty=!!current?.dirty||browsing||auto.dirty;
@@ -249,6 +257,9 @@ function Editor() {
       else await store.reload();
     }
     await useConfigStore.getState().releaseEditor();
+    // Even when the application stays in the tray, its preview processes are
+    // bounded foreground sessions; never leave them hidden behind the editor.
+    await closeAllNativePreviews();
     bypassClose.current=true;
     const other=await WebviewWindow.getByLabel("terminal-preview");await other?.close().catch(()=>undefined);
     if(!force&&await invoke<boolean>("hide_to_tray")){bypassClose.current=false;return true;}
@@ -271,7 +282,7 @@ function Editor() {
   },[]);
   useEffect(()=>{
     const listener=(e:KeyboardEvent)=>{
-      if(document.querySelector(".driver-popover"))return;
+      if(document.querySelector(".driver-popover, dialog[open]"))return;
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(!modal)void saveNow();}
       if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="o"){e.preventDefault();if(!modal)void chooseFile();}
     };
@@ -285,11 +296,13 @@ function Editor() {
   }:null;
   const doctor=<ConfigDoctor key={activeProfile?.id??current?.rootPath??"no-root"} config={current} runtime={store.runtime} busy={busy||auto.dirty}
     t={t} flushDraft={store.flushDraft} stageFix={token=>store.stageExternal(()=>applyDoctorFix(token))}
-    openMigrated={openMigrated} initialPath={candidatePath} scopeKey={activeProfile?.id??current?.rootPath??"none"}/>;
+    openMigrated={openMigrated} onFontDoctor={()=>{navigate("font");setFontDoctorReveal(v=>v+1)}} initialPath={candidatePath} scopeKey={activeProfile?.id??current?.rootPath??"none"}/>;
   const manager=profiles&&<ProfileManager list={profiles} currentId={activeProfile?.id??null} currentRoot={current?.rootPath??null}
     busy={busy} onRefresh={refreshProfiles} onSelect={changeProfile} onRemove={unregister} onRelocate={relocate} onLaunch={async id=>{await requestLaunch(id);}} onCreateDefault={createDefault} t={t}/>;
   const shownConfig=displayedCurrent??(page!=="config"&&page!=="themes"?virtualConfig:null);
-  const pageProps:PageProps|null=shownConfig?{config:page==="colors"&&auto.previewColors?{...shownConfig,merged:{...shownConfig.merged,colors:auto.previewColors}}:shownConfig,savedConfig:page==="colors"&&auto.following?(auto.savedSlotColors?{...shownConfig.merged,colors:auto.savedSlotColors}:undefined):store.savedConfig,themes:store.themes,fonts:store.fonts,selectedTheme:auto.following?(store.themes.find(entry=>entry.path===auto.selectedSourcePath)??null):selected,selectTheme:entry=>void selectTheme(entry),patch,t,runtime:store.runtime,busy:controlsBusy,invalid:invalidate,configurationTools:<>{doctor}{manager}</>,autoThemePanel:auto.panel,autoManaged:auto.managed,autoDraftDirty:auto.dirty}:null;
+  const pageProps:PageProps|null=shownConfig?{config:page==="colors"&&auto.previewColors?{...shownConfig,merged:{...shownConfig.merged,colors:auto.previewColors}}:shownConfig,savedConfig:page==="colors"&&auto.following?(auto.savedSlotColors?{...shownConfig.merged,colors:auto.savedSlotColors}:undefined):store.savedConfig,themes:store.themes,fonts:store.fonts,selectedTheme:auto.following?(store.themes.find(entry=>entry.path===auto.selectedSourcePath)??null):selected,selectTheme:entry=>void selectTheme(entry),patch,t,runtime:store.runtime,busy:controlsBusy,invalid:invalidate,configurationTools:<>{doctor}{manager}</>,autoThemePanel:auto.panel,autoManaged:auto.managed,autoDraftDirty:auto.dirty,
+    fontDoctor:<FontDoctor sources={p0Sources} t={t} reveal={fontDoctorReveal}
+      openNative={setNativePreviewOpening} stageExternal={store.stageExternal}/>} :null;
   const pages:Record<PageId,(props:PageProps)=>ReactNode>={themes:ThemesPage,colors:ColorsPage,window:WindowPage,font:FontPage,terminal:TerminalPage,config:ConfigurationPage};
   const Page=pages[page];
   const toolbar=<>
@@ -309,6 +322,7 @@ function Editor() {
       <button title={t("Detach preview","独立预览")} aria-label={t("Detach preview","独立预览")} disabled={!preview} onClick={()=>void openPreviewWindow(language).then(()=>snapshotRef.current&&publishPreview(snapshotRef.current)).catch(e=>store.setError(String(e)))}><ExternalLink size={16}/></button>
       <button title={t("Hide preview","收起预览")} aria-label={t("Hide preview","收起预览")} onClick={()=>setPreviewOpen(false)}><X size={16}/></button>
     </div></div>
+    <div className="p0-preview-entry"><span className="muted">{t("Appearance simulation","外观模拟")}</span><button type="button" className="outline" data-testid="npl-open" onClick={()=>setNativePreviewOpening({scene:"colors",scalar:""})}><ExternalLink size={14}/>{t("Try in Alacritty","在 Alacritty 中试览")}</button></div>
     {preview?<TerminalPreview config={preview} themeName={themeName} t={t}/>:<p className="muted">{t("Open a configuration to preview it.","打开配置后可实时预览。")}</p>}
     {page==="themes"&&current&&selected&&browsing&&<div className="applypanel"><code className="muted" style={{overflowWrap:"anywhere"}}>{selected.path}</code><button className="outline" disabled={busy||current.readOnly||invalidFields.size>0} onClick={()=>void apply(selected,false)}>{selected.source==="BundledPreset"||selected.source==="LocalPreset"?t("Copy & apply","复制并应用"):t("Apply theme","应用主题")}</button><button disabled={!saveAvailable} onClick={()=>void saveNow()}>{t("Apply & save","应用并保存")}</button></div>}
   </>;
@@ -318,10 +332,12 @@ function Editor() {
       {store.error&&<div className="notice error" role="alert" style={{display:"flex",justifyContent:"space-between",gap:8}}><span>{store.error}</span><button onClick={()=>store.setError(null)} aria-label={t("Dismiss error","关闭错误")}><X size={16}/></button></div>}
       {builtin&&!current&&<div className="notice">{t("Alacritty uses native built-in defaults. The editor preview is a model; native values are not independently verified. No configuration file has been created.","Alacritty 正使用内置默认值。预览为编辑器模型，原生数值未经独立确认；尚未创建配置文件。")} <button className="outline" onClick={()=>navigate("config")}>{t("Manage Default","管理 Default")}</button></div>}
       {store.loading&&!current?<div role="status">{t("Loading configuration…","正在加载配置…")}</div>
-        :pageProps?<fieldset style={{padding:0,border:0,minWidth:0,margin:0}} disabled={controlsBusy||!!(shownConfig?.readOnly&&page!=="config"&&page!=="themes")||!!(auto.dirty&&page!=="themes"&&page!=="colors"&&page!=="config")}><Page key={`${current?.rootPath??"virtual"}:${store.sessionKey}`} {...pageProps}/></fieldset>
+        :pageProps?<fieldset style={{padding:0,border:0,minWidth:0,margin:0}} disabled={controlsBusy||!!(shownConfig?.readOnly&&page!=="config"&&page!=="themes"&&page!=="font")||!!(auto.dirty&&page!=="themes"&&page!=="colors"&&page!=="config"&&page!=="font")}><Page key={`${current?.rootPath??"virtual"}:${store.sessionKey}`} {...pageProps}/></fieldset>
         :<><section className="section"><h1>{builtin?t("Default profile","默认档案"):t("Open Alacritty configuration","打开 Alacritty 配置")}</h1><p>{builtin?t("Browse the built-in values, or explicitly create a native default configuration in Profiles.","可浏览内置默认值，或在档案管理内明确创建配置。"):t("Choose an existing TOML file or create a new one.","选择已有 TOML 配置或创建新配置。")}</p><div className="control"><button className="primary" disabled={busy} onClick={()=>void chooseFile()}><FolderOpen size={16}/>{t("Open","打开")}</button><button className="outline" disabled={busy} onClick={()=>profiles?navigate("config"):void chooseFile(true)}><FilePlus size={16}/>{t("Manage profiles","管理档案")}</button></div></section>
           {page==="config"?<>{doctor}{manager}</>:page==="themes"?auto.panel:null}</>}
     </Shell>
+    <NativePreviewLab opening={nativePreviewOpening} onClose={()=>setNativePreviewOpening(null)}
+      sources={p0Sources} runtime={store.runtime} t={t} onDoctor={()=>navigate("config")}/>
     {auto.dialog}
     {launchId&&<ProfileLaunchDialog id={launchId} executable={store.runtime?.executable??undefined} onClose={()=>setLaunchId(null)} t={t}/>}
     <dialog ref={dialog} aria-labelledby="workspace-dialog-title" onCancel={stopDialog}>

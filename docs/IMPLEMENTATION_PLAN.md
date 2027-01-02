@@ -7,19 +7,23 @@
 | Task | 前置/所有权 | 交付与关联验收 | 状态 |
 |---|---|---|---|
 | D14-Review | 产品负责人 | 交互评审四组及 191 ID 范围，2027-01-02 确认 | Done |
-| D14-Freeze | D14-Review；docs-only | PRD/设计/验收/兼容/交接/R6/原型、独立文档 PR；无生产代码 | In progress |
-| F14-Core / S14-P0 | D14-Freeze；集成角色统一 config_graph/store/commands/types/locale | 复用 GraphRevision/writer gate 与来源冻结、版本能力、视觉 allowlist、错误/资源 ownership；独立隔离 fixture；NPL02–04/07/10、FD09、全模块共同安全 | Not started |
-| NPL-B | F14-Core；owned native backend | 固定 bundled helper+安全 CLI、真实 config load 判定/绝对路径/进程与清理；NPL01–14 | Not started |
-| FD-B | F14-Core；独立 font backend，与 NPL-B 可并行 | 四 face/候选/cmap/advance、版本与缓存/取消、Powerline paired test；FD01–12 | Not started |
-| NPL-UI / FD-UI | 冻结 DTO，协调 App/Font/preview 和共享 store | 真实安全 review/状态/诊断入口，双语明暗窄窗；26 ID | Not started |
-| X14-P0 / V14-P0 | 上述模块；真实 native | Save/Guide/Profile/Auto 回归，实际 owned preview/helper 及字体观察、失败和跨平台；P0 26 ID | Not started |
+| D14-Freeze | D14-Review；docs-only | PRD/设计/验收/兼容/交接/R6/原型、独立文档 PR；无生产代码 | Done（独立 docs PR #5 已提交；不代表功能合并） |
+| F14-Core / S14-P0 | D14-Freeze；集成角色统一 config_graph/store/commands/types/locale | 复用 GraphRevision/writer gate 与来源冻结、版本能力、视觉 allowlist、错误/资源 ownership；独立隔离 fixture；NPL02–04/07/10、FD09、全模块共同安全 | In progress（已实现并集成；本地核心部分证据，完整验收未运行） |
+| NPL-B | F14-Core；owned native backend | 固定 bundled helper+安全 CLI、真实 config load 判定/绝对路径/进程与清理；NPL01–14 | In progress（已实现并集成；真实窗口、进程清理与平台证据待验） |
+| FD-B | F14-Core；独立 font backend，与 NPL-B 可并行 | 四 face/候选/cmap/advance、版本与缓存/取消、Powerline paired test；FD01–12 | In progress（已实现并集成；真实各平台字体与栅格化证据待验） |
+| NPL-UI / FD-UI | 冻结 DTO，协调 App/Font/preview 和共享 store | 真实安全 review/状态/诊断入口，双语明暗窄窗；26 ID | In progress（已集成；最终 head 与真实 GUI 验证待验） |
+| X14-P0 / V14-P0 | 上述模块；真实 native | Save/Guide/Profile/Auto 回归，实际 owned preview/helper 及字体观察、失败和跨平台；P0 26 ID | In progress（前端/核心局部验证通过；真实 P0 smoke 与完整验收未运行） |
 | TS-B / TS-UI | 共用合同冻结；可独立准备后端，生产交付在 P0 后 | Palette DTO/library/import/export/contrast、source/slot、真实 indexed/X11 样例；TS01–20 | Not started |
 | SS-B / SS-UI | 共享 DTO/owned native process，P1 与 TS 独立 ownership | pinned default catalogs、模式和有序动作、focused capture、真实默认恢复/保存；SS01–12 | Not started |
 | SH-B / SH-UI | Shortcut 捕获/表格安全合同；parser 可独立验证 | Rust-native-compatible 有界候选 matcher、模板与显式 safe builtin，Copy/Select/OSC8；SH01–10 | Not started |
 | Q13 / V13 | 独立验证，无破坏性交叉变更 | AUTO10 真卸载留存、原 123 跨平台/旧版/辅助技术/真实失败；各平台分别留证 | In progress |
-| Q14 / I14-Review | 各阶段真实测试、共享集成 | 每阶段独立功能 PR；新 68 与旧 123 全回归，三平台包、真实 native/Wayland 与失败矩阵；维护者决定 Review/合并/发布 | Not started |
+| Q14 / I14-Review | 各阶段真实测试、共享集成 | 每阶段独立功能 PR；新 68 与旧 123 全回归，三平台包、真实 native/Wayland 与失败矩阵；维护者决定 Review/合并/发布 | In progress（P0 实施；待真实测试与维护者 Review/合并决定） |
 
 并行以独立 worktree/模块所有权为界；集中合并 App、commands、config store、types、tokens、locale、shared graph 与集成测试改动。先提交 docs-only PR，再按 P0 → P1 → P2 实现。详细源级回归 fixture 已纳入 [兼容性 §7](COMPATIBILITY.md#7-v14-已批准的版本化行为与具体回归-fixture)，均为既有 ID 下的待测案例，不能计为原生 Pass。不要扩大范围/重试写操作或降低真实断言；分支从当前 upstream 起，fork topic refs，不直接写 master。现行 master push 自动重建 rolling prerelease，包括 docs-only merge；不把新 tag 误作 v1.4 实现。每阶段更新准确 commit、结果/未验项与 [HANDOFF](HANDOFF.md) 后再申请 Review。
+
+### P0 当前关卡
+
+独立 docs-only PR #5 已提交；P0 工作从其精确 docs 版本起独立集成。详见 [阶段性本地验证记录](VERIFICATION.md#v14-p0-本地集成记录2027-01-02-utc)。保留 26 项完整 Not run；后续以最终 head 全量回归、三平台构建及真实 X11 独立 P0 smoke 的准确结果更新证据，再由维护者确认 Review/合并，未完成项保持原状。P1/P2 生产交付仍未启动；不存在以局部测试绿灯代替实际 P0 完整验收的规则。
 
 ## v1.3 历史任务与待验续项
 

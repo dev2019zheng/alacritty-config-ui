@@ -4,6 +4,9 @@ pub mod config_graph;
 pub mod config_types;
 pub mod doctor;
 pub mod dto;
+pub mod font_doctor;
+pub mod native_preview;
+pub mod preview_source;
 pub mod profiles;
 pub mod state;
 pub mod theme_catalog;
@@ -47,6 +50,9 @@ fn hide_to_tray(
             return Ok(false);
         }
     }
+    if let Some(previews) = app.try_state::<native_preview::PreviewManager>() {
+        previews.close_all_owned()?;
+    }
     if let Some(window) = app.get_webview_window("main") {
         window.hide().map_err(|e| e.to_string())?;
         return Ok(true);
@@ -55,6 +61,9 @@ fn hide_to_tray(
 }
 #[tauri::command]
 fn quit_application(app: tauri::AppHandle) {
+    if let Some(previews) = app.try_state::<native_preview::PreviewManager>() {
+        let _ = previews.close_all_owned();
+    }
     app.exit(0);
 }
 
@@ -76,6 +85,8 @@ pub fn run() {
             )
             .map_err(std::io::Error::other)?;
             let _ = app.manage(state);
+            let _ = app.manage(native_preview::PreviewManager::new());
+            let _ = app.manage(font_doctor::FontDoctorState::default());
             let _ = app.manage(auto_theme::AutoThemeState::new(app.path().app_data_dir()?));
             auto_theme::restore_background(app.handle());
             auto_theme::spawn_monitor(app.handle().clone());
@@ -136,7 +147,26 @@ pub fn run() {
             commands::runtime::detect_runtime,
             commands::runtime::list_runtime_sockets,
             commands::runtime::get_runtime_config,
+            native_preview::native_preview_prepare,
+            native_preview::native_preview_start,
+            native_preview::native_preview_cancel,
+            native_preview::native_preview_status,
+            native_preview::native_preview_close,
+            native_preview::native_preview_close_all,
+            native_preview::native_preview_observe,
+            font_doctor::font_doctor_check,
+            font_doctor::font_doctor_cancel,
+            font_doctor::font_doctor_validate,
+            font_doctor::font_doctor_adopt,
+            font_doctor::font_doctor_undo,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Tauri application");
+        .build(tauri::generate_context!())
+        .expect("failed to build Tauri application")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit)
+                && let Some(previews) = app.try_state::<native_preview::PreviewManager>()
+            {
+                let _ = previews.close_all_owned();
+            }
+        });
 }

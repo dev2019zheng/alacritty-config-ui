@@ -4,6 +4,7 @@ import type { ConfigStateDto, EditorConfig, Colors, ThemeEntryDto } from "../typ
 import type { Translate } from "../ui/contracts";
 import { isTauriRuntime } from "../lib/commands";
 import { ANSI_NAMES } from "./color-utils";
+import type {AutoPreviewSources} from "../ui/useP0Sources";
 import "./auto-theme.css";
 
 type Mode = "light" | "dark";
@@ -116,6 +117,8 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
   const refreshRef = useRef(onRefresh); refreshRef.current = onRefresh;
   const draftGeneration = useRef(0);
   const draftQueue = useRef<Promise<void>>(Promise.resolve());
+  const [sourcePending,setSourcePending]=useState(0);
+  const [draftRoot,setDraftRoot]=useState(rootPath);
 
   const managed = status?.rootPath === rootPath && !!status.managed;
   const following = managed || draft.following;
@@ -129,10 +132,20 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
   const selectedSourcePath=draft.slots[selectedSlot]?.sourcePath??status?.[selectedSlot]?.sourcePath??null;
   const previewColors = following ? currentSlot(selectedSlot) : null;
   const canSave = dirty && (managed || (draft.following && !!currentSlot("light") && !!currentSlot("dark")));
+  // Expose only scoped modeled palettes to Lab. The native source resolver
+  // independently reads saved slots; a locally edited palette stays a draft.
+  const previewSources:AutoPreviewSources={managed,selectedSlot,
+    diskSlot:managed?status?.diskMode??null:null,saved:{},draft:{},
+    pending:sourcePending>0||draftRoot!==rootPath,dirty,policyKey:JSON.stringify([draft.following,draft.disable,draft.restoreBackup,draft.rootMetadataReload,managed,status?.activePath,status?.paused,status?.rootMetadataReload])};
+  for(const mode of ["light","dark"] as const){
+    if(managed&&status?.[mode]?.colors)previewSources.saved[mode]=status[mode]!.colors!;
+    const candidate=draftRoot===rootPath&&following&&!draft.disable&&!draft.restoreBackup&&draft.slots[mode]?currentSlot(mode):null;
+    if(candidate)previewSources.draft[mode]=candidate;
+  }
 
   useEffect(() => {
     let valid = true;
-    setStatus(null); setDraft(blankDraft); setError(null); setSelectedSlot("light");
+    setStatus(null); setDraftRoot(rootPath); setDraft(blankDraft); setError(null); setSelectedSlot("light");
     const outstanding = pendingRef.current;
     if (outstanding) {
       void native<void>("auto_cancel", { planId: outstanding.plan.id }).catch(() => {});
@@ -168,6 +181,7 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
   function begin(update: (prev: DraftState) => DraftState) {
     const root=rootPath;
     const generation=draftGeneration.current;
+    setSourcePending(n=>n+1);
     // Ordered gate acquisition avoids losing rapid edits to separate color
     // fields while the browser-local draft waits for the native writer lock.
     const task=draftQueue.current.then(async()=>{
@@ -179,6 +193,7 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
       }catch(e){if(rootRef.current===root)setError(String(e));}
     });
     draftQueue.current=task.catch(()=>{});
+    void task.finally(()=>setSourcePending(n=>Math.max(0,n-1))).catch(()=>{});
     return task;
   }
   function chooseFollow() {
@@ -365,5 +380,5 @@ export function useAutoThemeController({ config, themes, t, busy, beforeDraft, o
     </div>
   </dialog>;
 
-  return { managed, following, dirty, canSave, saving: operation, previewColors, savedSlotColors, selectedSourcePath, selectedSlot, selectTheme, patchColors, save, discard, panel, dialog };
+  return { managed, following, dirty, canSave, saving: operation, previewColors, savedSlotColors, selectedSourcePath, selectedSlot, selectTheme, patchColors, save, discard, panel, dialog, previewSources };
 }

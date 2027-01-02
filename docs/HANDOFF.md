@@ -4,9 +4,9 @@
 
 ## 当前可执行交接
 
-1. 当前冻结设计为 [v1.4 PRD](PRD.md)、[设计系统](DESIGN_SYSTEM.md)、[验收](ACCEPTANCE.md)、[实施计划](IMPLEMENTATION_PLAN.md)、[版本兼容](COMPATIBILITY.md)、[原型](prototype/v1.4.html)。用户已确认；仅文档、原型、净化历史证据进入独立 docs PR，不修改生产代码/workflow。
+1. [独立文档 PR #5](https://github.com/dev2019zheng/alacritty-config-ui/pull/5) 已提交，精确 head `38c176c2fb59e1a2b317822d0f98095f67e199b0` 常规 CI 四项成功。当前冻结设计为 [v1.4 PRD](PRD.md)、[设计系统](DESIGN_SYSTEM.md)、[验收](ACCEPTANCE.md)、[实施计划](IMPLEMENTATION_PLAN.md)、[版本兼容](COMPATIBILITY.md)、[原型](prototype/v1.4.html)。用户已确认；P0 实现作为后续独立 Draft 功能 PR，依赖文档 PR #5 合并。
 2. 当前上游 v1.3 merge ad01ee0，不使用落后 18 commits 的 fork master 作为开发 base；从实际 fetched upstream current master 创建 topic branch。核实 merge base/父提交、工作区及真正已提交内容，保留维护者其他改动；先提交 docs PR，后续实现分阶段独立提交。
-3. P0 第一任务 F14-Core：冻结 GraphRevision/来源快照及视觉 allowlist、能力/错误/owner DTO，完成安全失败 fixture。NPL-B 和 FD-B 后端可独立并行，共用 App/store/commands/types 由集成角色合并；真实 UI、owned helper、关闭/失败、字体与原始文件保护后进入 P1 TS/SS，最后 P2 SH。
+3. P0 已本地集成：GraphRevision 来源冻结、真实原生试览的受控 helper / 生命周期、字体系统 face / cmap / 单项草稿采用与撤销、前端工作流和独立 X11 smoke。下一步核对最终 head 的常规 CI、真实 X11 P0 workflow 和 R6 回归；按失败实际断言修复并重跑，勿冒充 native 完整验收。见 [VERIFICATION](VERIFICATION.md#v14-p0-本地集成记录2027-01-02-utc)。P0 的 26 项完整状态仍 Not run；P1 TS/SS 随后，最后 P2 SH。
 4. 最新 v1.3 精确 R6 已经成功，[专项证据与净化 JSON](evidence/v1.3-r6.md) 原样保存；主14+strict7 实测仅 Linux X11 0.17。两个策略均 10/10 真实系统信号和准确窗口配置加载成功（get-config 不等于像素），strict Root 全部状态不变、兼容仅允许 mtime 通知与系统 ctime 联动。已完成的 R6 不应误作当前待重跑失败。继续 Q13：AUTO10 启用登录启动后实际卸载、另平台/旧版、剩余完整原生与无障碍验收；全部 38 项完整状态保留 Not run，旧 85 状态不升级。
 5. [COMPATIBILITY §7](COMPATIBILITY.md#7-v14-已批准的版本化行为与具体回归-fixture) 记录各 native fixture 源码证据与预期；未运行不是 Pass。保留 X11 smoke，独立 Wayland-only proof；实际 helper、有效配置、真实窗口与 rendered swatches/fallback 证据分层。禁止用户配置读写或终端命令、IPC 写入、全局按键记录；完整验收通过前不得称完工。
 6. PR #4 已合并，master push CI 与发布均成功。[master-latest](https://github.com/dev2019zheng/alacritty-config-ui/releases/tag/master-latest) 是可变滚动预发布，首次目标 ad01ee0；稳定版 v0.2.2。当前 workflow 每次 master push（包括 docs-only merge）都会触发重建并替换 rolling release/tag；不自动合并、发布，不将 docs-only tag 称 v1.4 功能发布。维护者明确决定合并/发布。

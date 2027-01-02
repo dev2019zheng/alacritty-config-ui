@@ -267,11 +267,7 @@ pub struct Plan {
 
 fn checked_file(path: &Path, expected: &str) -> Result<String> {
     ensure!(normalized(path)? == path, "configuration path changed");
-    ensure!(
-        fs::metadata(path)?.len() <= 2 * 1024 * 1024,
-        "configuration source is too large"
-    );
-    let raw = fs::read_to_string(path)?;
+    let (raw, _) = crate::preview_source::read_snapshot_file(path, 2 * 1024 * 1024)?;
     ensure!(
         content_hash(&raw) == expected,
         "configuration source changed on disk"

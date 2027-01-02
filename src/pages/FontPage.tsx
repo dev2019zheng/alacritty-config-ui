@@ -12,7 +12,8 @@ function changeFamily(families:FontFamilyInfo[],face:FontFace,family:string,kind
   const styles=families.find(f=>f.family===family)?.styles??[];
   return {family,style:chooseStyle(styles,face.style,kind)};
 }
-export function FontPage({config,fonts,patch,t,busy,invalid}:PageProps) {
+export function FontPage({config,fonts,patch,t,busy:pageBusy,invalid,autoDraftDirty,fontDoctor}:PageProps) {
+  const busy=pageBusy||config.readOnly||!!autoDraftDirty;
   const font=config.merged.font, labels=faceLabels(t);
   const families=fonts.filter(f=>f.family.trim()).slice().sort((a,b)=>a.family.localeCompare(b.family));
   const fontFamily=(family:string)=>families.find(f=>f.family===family);
@@ -49,6 +50,7 @@ export function FontPage({config,fonts,patch,t,busy,invalid}:PageProps) {
         })}
       </div>
     </Group>
+    {fontDoctor}
     <Group title={t("Rendering","渲染")}>
       <Row title={t("Built-in box drawing","内建线框绘制")}><Toggle label={t("Built-in box drawing","内建线框绘制")} value={font.builtin_box_drawing} disabled={busy} onChange={v=>patch(c=>{c.font.builtin_box_drawing=v})}/></Row>
     </Group>

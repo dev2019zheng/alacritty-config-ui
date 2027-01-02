@@ -1,3 +1,4 @@
+mod font_doctor;
 mod load;
 pub(crate) mod revision;
 mod save;
@@ -94,9 +95,64 @@ struct LoadedGraph {
     originals: Documents,
     order: Vec<PathBuf>,
     merged: EditorConfig,
+    raw_effective: Toml,
     warnings: Vec<String>,
     base_path: Option<PathBuf>,
     theme_path: Option<PathBuf>,
+}
+
+/// Open a bounded-read candidate without following a newly substituted
+/// symbolic link, FIFO, device, or reparse point. Import paths have already
+/// been intentionally resolved to canonical targets by the graph traversal:
+/// legitimate original import aliases remain supported and separately tracked.
+pub(crate) fn open_regular_read(path: &Path) -> std::io::Result<fs::File> {
+    use std::io::{Error, ErrorKind};
+    let invalid = || Error::new(ErrorKind::InvalidData, "not a regular configuration file");
+    let before = fs::symlink_metadata(path)?;
+    if !before.is_file() || before.file_type().is_symlink() {
+        return Err(invalid());
+    }
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Metadata is not an atomic guarantee: a concurrent FIFO replacement
+        // must not block the editor's global writer lock on open.
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+        };
+        if before.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(invalid());
+        }
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || opened.file_type().is_symlink() {
+        return Err(invalid());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (opened.dev(), opened.ino()) != (before.dev(), before.ino()) {
+            return Err(invalid());
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if opened.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(invalid());
+        }
+    }
+    Ok(file)
 }
 
 fn disk_read(path: &Path) -> Result<Option<String>> {
@@ -104,7 +160,7 @@ fn disk_read(path: &Path) -> Result<Option<String>> {
     use std::io::Read;
     const MAX_SOURCE_BYTES: u64 = 2 * 1024 * 1024;
     let result = (|| -> std::io::Result<String> {
-        let file = fs::File::open(path)?;
+        let file = open_regular_read(path)?;
         if !file.metadata()?.is_file() {
             return Err(std::io::Error::new(
                 ErrorKind::InvalidData,
@@ -210,7 +266,7 @@ fn import_key(value: &Toml) -> Vec<String> {
     }
 }
 
-fn normalize_color_aliases(value: &mut Toml) {
+pub(crate) fn normalize_color_aliases(value: &mut Toml) {
     if let Some(colors) = value.get_mut("colors").and_then(Toml::as_table_mut) {
         for (section, canonical, legacy) in [
             ("cursor", "foreground", "text"),
@@ -464,6 +520,49 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
         );
         general.insert("live_config_reload".to_owned(), reload);
     }
+    let mut merged = decode_editor_config(&value)?;
+    merged.general.import = direct_imports;
+    let mut base_path = None;
+    let mut theme_path = None;
+    for import in &merged.general.import {
+        let path = normalized(&load::resolve_import_path(root, import)?)?;
+        if !order.contains(&path) {
+            continue;
+        }
+        if let Some(raw) = read_effective(&path, staged, &mut originals)? {
+            let value = parse(&raw, &path)?;
+            let has_base = ["scrolling", "cursor", "selection", "keyboard", "mouse"]
+                .iter()
+                .any(|key| value.get(key).is_some())
+                || value
+                    .get("font")
+                    .is_some_and(|font| font.get("builtin_box_drawing").is_some());
+            if has_base || named_base(&path) {
+                base_path = Some(path);
+            } else if replaceable_theme(&path, &value) {
+                theme_path = Some(path);
+            }
+        } else if named_base(&path) {
+            base_path = Some(path);
+        } else if path.components().any(|part| part.as_os_str() == "themes") {
+            theme_path = Some(path);
+        }
+    }
+    Ok(LoadedGraph {
+        aliases,
+        references,
+        originals,
+        order,
+        merged,
+        raw_effective: value,
+        warnings,
+        base_path,
+        theme_path,
+    })
+}
+
+/// Decode the editor's supported model without materializing raw optional keys.
+pub(crate) fn decode_editor_config(value: &Toml) -> Result<EditorConfig> {
     let mut merged: EditorConfig = value
         .clone()
         .try_into()
@@ -506,43 +605,7 @@ fn collect(root: &Path, staged: &Documents, snapshots: Documents) -> Result<Load
             use_default!(black, red, green, yellow, blue, magenta, cyan, white);
         }
     }
-    merged.general.import = direct_imports;
-    let mut base_path = None;
-    let mut theme_path = None;
-    for import in &merged.general.import {
-        let path = normalized(&load::resolve_import_path(root, import)?)?;
-        if !order.contains(&path) {
-            continue;
-        }
-        if let Some(raw) = read_effective(&path, staged, &mut originals)? {
-            let value = parse(&raw, &path)?;
-            let has_base = ["scrolling", "cursor", "selection", "keyboard", "mouse"]
-                .iter()
-                .any(|key| value.get(key).is_some())
-                || value
-                    .get("font")
-                    .is_some_and(|font| font.get("builtin_box_drawing").is_some());
-            if has_base || named_base(&path) {
-                base_path = Some(path);
-            } else if replaceable_theme(&path, &value) {
-                theme_path = Some(path);
-            }
-        } else if named_base(&path) {
-            base_path = Some(path);
-        } else if path.components().any(|part| part.as_os_str() == "themes") {
-            theme_path = Some(path);
-        }
-    }
-    Ok(LoadedGraph {
-        aliases,
-        references,
-        originals,
-        order,
-        merged,
-        warnings,
-        base_path,
-        theme_path,
-    })
+    Ok(merged)
 }
 
 fn path_value<'a>(value: &'a Toml, keys: &[String]) -> Option<&'a Toml> {

@@ -93,6 +93,49 @@ impl ThemeCatalog {
         Ok(Self { entries, warnings })
     }
 
+    /// Resolve only the selected candidate, not the entire catalog again.
+    /// The preview request cannot designate an arbitrary user file. An alias
+    /// escaping the real catalog directories is rejected with a recoverable
+    /// error; valid direct catalog files are independently read and stamped.
+    pub fn preview_candidate(
+        config_root: &Path,
+        resource_dir: Option<&Path>,
+        selected: &Path,
+    ) -> Result<crate::preview_source::ThemeSnapshot> {
+        use anyhow::{Context, ensure};
+        ensure!(
+            selected.is_absolute()
+                && selected.extension().is_some_and(|ext| ext == "toml")
+                && crate::config_graph::normalized(selected)? == selected,
+            "theme trial requires a current catalog file"
+        );
+        let parent = selected.parent().context("theme has no directory")?;
+        let mut dirs = bundled_theme_dir(resource_dir)
+            .into_iter()
+            .collect::<Vec<_>>();
+        for dir in ["themes/themes", "themes/custom", "themes"] {
+            dirs.push(config_root.join(dir));
+        }
+        ensure!(
+            dirs.iter()
+                .any(|path| fs::canonicalize(path).ok().as_deref() == Some(parent)),
+            "theme trial file is outside the current catalog"
+        );
+        let snapshot = crate::preview_source::theme_snapshot(
+            selected,
+            selected
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .unwrap_or("theme")
+                .replace(['-', '_'], " ")
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(120)
+                .collect(),
+        )?;
+        Ok(snapshot)
+    }
+
     pub fn suggested_custom_path(&self, config_root: &Path, theme_name: &str) -> PathBuf {
         let custom_dir = config_root.join("themes/custom");
         let slug = slugify(theme_name);

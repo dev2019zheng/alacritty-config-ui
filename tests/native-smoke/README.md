@@ -41,3 +41,81 @@ To run just the existing v1.2 regression, add `--baseline-only`.
 For the actual system appearance scenario, install a native Settings portal with GTK backend (e.g. `xdg-desktop-portal`, `xdg-desktop-portal-gtk`, `gsettings-desktop-schemas`, `dconf-gsettings-backend` on Ubuntu), with real `gdbus`, `gsettings`, and `dbus-run-session`; append `--require-system-appearance --auto-reload-policy metadata-notification`. The harness first verifies the optional per-profile root metadata checkbox is unchecked by default, then explicitly opts in. Automatic events may update root mtime only, not bytes, inode or permissions; unchanged/paused/dirty and non-active changes cannot touch it. The harness starts a **new private** D-Bus session only after creating fixture HOME/XDG directories. Both the app and native portal use that bus; the test never writes appearance through the parent/real user's D-Bus session. The harness detaches only the exact fixture-private document FUSE mount (verified `fuse.portal` / source `portal`) before stopping the isolated bus and rechecks its absence. It never unmounts host paths or uses sudo. Install `fuse3` for this scoped cleanup; a cleanup error cannot yield a passing result. It verifies actual portal `Settings.Read` output after each change, not an injected app event. The smoke records `runtime-auto.jsonl` with actual global and child-reported window IPC, imports/colors/font/reload/title, process ID and root/active file state for each phase. It does not write IPC. Alacritty 0.17.0 config monitor retains old watched paths when imports change ([pinned monitor](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/config/monitor.rs#L156-L162), [reload event handling](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/event.rs#L343-L370)); the explicit compatibility opt-in permits all ten transitions in the original running process. If a functioning provider does not report both modes, the required scenario fails and no OS-transition pass is recorded.
 
 The workflow is a targeted regression and does not certify all 123 acceptance IDs, macOS/Windows GUI behavior, Wayland, migration picker, all native exception/race cases, assisted accessibility, actual scrolling or font rasterization. See [verification](../../docs/VERIFICATION.md) for the current verified head/evidence. Python syntax and CLI help are checkable locally, but absence of native X11 or Unix-socket capability means GUI/IPC is **Not run** until exercised by a suitable actual runner. A runner lacking a functioning portal cannot certify AUTO04/AUTO11.
+
+## v1.4 P0 independent X11 verification
+
+`Native v1.4 P0 X11 smoke` is a separate workflow: it does not replace,
+skip, or weaken the R6 main and strict X11/IPC/Portal suites. It builds
+the production app with its embedded, fixed Rust sample helper. It installs
+real Alacritty 0.17.0 X11, the same pinned WebDriver, DejaVu Sans Mono fonts,
+and isolated X11 diagnostics/input tools (`xdotool`, `xwininfo`, `xprop`,
+`xclip`, `xdg-mime`). Before any X11 gesture the script requires the exact
+private Xvfb server and matching restricted XAUTHORITY. Never run it against
+your existing desktop or user configuration.
+
+The targeted fixture performs actual WebDriver edits and explicit review
+actions; injected JS only reads DOM state. It distinguishes:
+
+- no launch or write during plan/cancel, invalid control scalar rejection,
+  valid astral code-point input, and A/B explicit approval;
+- real Saved versus Draft independent Alacritty processes, exact private
+  scratch TOML and executable ancestry, parent/child PID start identity,
+  actual fixed helper nonce handshake, and actual mapped X11 client window
+  with matching WM PID/title; source-specific colors measured from that
+  mapped native client using Xlib pixel masks. PID/handshake alone is not
+  rendering proof. The sample checks known opaque backgrounds, not every
+  rendered glyph, compositor alpha behavior, or complete source semantics;
+- real user draft remains dirty with original Root/Base/extra/preset
+  hash, identity, mode, mtime/ctime unchanged; explicit independent safe
+  CLI overrides and scratch default opener, keyboard/mouse and clipboard
+  policy; physically sent key gestures in the owned preview and a regular
+  clipboard sentinel on private Xvfb (PRIMARY selection not asserted);
+- refusal of third preview at visible 2/2, source edit marks a frozen draft
+  preview stale while native pixel value and scratch stay unchanged, exact
+  owned process/helper/scratch cleanup. A separate directly launched
+  malformed-config Alacritty control copies only the confirmed bundled
+  helper and independent CLI safety options; its actual loader diagnostic,
+  helper handshake and mapped window demonstrate native fallback and that
+  closing product previews leaves an unrelated real terminal alive. This
+  is **not** a production malformed-scratch injection or app fail-closed
+  proof; actual external root edit between review and confirmation checks
+  stale-plan refusal independently;
+- real system font inventory/cmap evidence for four actual face requests,
+  visible inherited versus explicit and automatic style distinction,
+  Powerline drawing eligibility separate from face glyph coverage,
+  explicit missing Bold style and installed candidate review, adoption
+  staged only into Draft, normal explicit Save to existing Base style
+  owner plus omitted Root family, unrelated semantic values and file
+  hashes protected. This does not assert final rasterization/fallback chain.
+
+A scoped `result.json` is written **only after** successful real execution
+and confined cleanup. Failure artifacts are separate. It explicitly lists
+unrun acceptance areas: full 26-row native matrix, actual macOS/Windows and
+Wayland, old Alacritty GUI versions, production malformed generated scratch
+failure seam, paired built-in glyph rendering and other full native scenarios.
+No full acceptance IDs are marked Pass from this targeted run alone.
+
+On a suitable disposable Linux host install the workflow's dependencies and
+build from the v1.4 integrated branch. Use actual production executable and
+adjacent 174 themes, as above:
+
+```sh
+python3 -m unittest discover -s tests/native-smoke -p 'test_v14_p0_harness.py' -v
+python3 -m py_compile tests/native-smoke/v14_p0_smoke.py
+npm run tauri build -- --no-bundle
+app_dir="$(mktemp -d)"
+cp target/release/alacritty-config-ui "$app_dir/"
+cp -R vendor/alacritty-theme/themes "$app_dir/themes"
+umask 077
+GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+  xvfb-run -a -s '-screen 0 1920x1080x24' dbus-run-session -- \
+  python3 tests/native-smoke/v14_p0_smoke.py \
+    --app "$app_dir/alacritty-config-ui" \
+    --alacritty "$(command -v alacritty)" --artifacts native-v14-p0-artifacts
+```
+
+The helper-only standard-library tests and syntax checks can run without a
+display and prove only harness behavior, **not** real native functionality.
+Wayland requires its own native Wayland-enabled Alacritty build, private
+compositor/runtime socket and mapped toplevel proof; this X11 fixture is not
+a Wayland substitute.

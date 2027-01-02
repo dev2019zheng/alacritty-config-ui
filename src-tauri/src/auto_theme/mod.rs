@@ -75,7 +75,10 @@ impl AutoThemeState {
                             && meta.len() <= 1024 * 1024,
                         "unsafe automatic-theme registry"
                     );
-                    let r: Registry = serde_json::from_str(&fs::read_to_string(&path)?)?;
+                    let canonical = normalized(&data_dir)?.join("auto-theme-policies.json");
+                    let (raw, _) =
+                        crate::preview_source::read_snapshot_file(&canonical, 1024 * 1024)?;
+                    let r: Registry = serde_json::from_str(&raw)?;
                     ensure!(
                         r.schema_version == 1,
                         "unsupported automatic-theme registry version"
@@ -196,6 +199,103 @@ impl AutoThemeState {
         tmp.as_file().sync_all()?;
         tmp.persist(path).map_err(|e| e.error)?;
         Ok(())
+    }
+}
+
+impl AutoThemeState {
+    /// Read-only preview of a saved or proposed slot. Called while holding the
+    /// shared writer and graph locks. Reads the actual registry and managed
+    /// sources without claiming the selected slot is the currently active file.
+    pub(crate) fn preview_slot(
+        &self,
+        graph: &ConfigGraph,
+        profile_id: &str,
+        slot: crate::preview_source::AutoSlot,
+        has_draft: bool,
+    ) -> Result<crate::preview_source::AutoSlotSnapshot> {
+        use crate::preview_source::{AutoSlot, AutoSlotSnapshot, read_snapshot_file};
+        ensure!(
+            profile_id != crate::profiles::DEFAULT_ID,
+            "Default cannot own automatic slots"
+        );
+        let inner = self.lock()?;
+        ensure!(
+            inner.error.is_none(),
+            "automatic-theme registry unavailable"
+        );
+        // A plain read must never acquire writable_lock (which creates files).
+        let registry_path = self.data_dir.join("auto-theme-policies.json");
+        match fs::symlink_metadata(&registry_path) {
+            Ok(meta) => {
+                ensure!(
+                    meta.is_file() && !meta.file_type().is_symlink(),
+                    "unsafe automatic-theme registry"
+                );
+                let registry_path = normalized(&self.data_dir)?.join("auto-theme-policies.json");
+                let (raw, _) = read_snapshot_file(&registry_path, 1024 * 1024)?;
+                let registry: Registry =
+                    serde_json::from_str(&raw).context("automatic-theme registry invalid")?;
+                ensure!(
+                    serde_json::to_vec(&registry)? == serde_json::to_vec(&inner.registry)?,
+                    "automatic-theme registry changed; reload before previewing"
+                );
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                ensure!(
+                    inner.registry.policies.is_empty(),
+                    "automatic-theme registry changed"
+                );
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let Some(policy) = inner.registry.policies.get(&graph.root_path) else {
+            ensure!(
+                has_draft && graph.root_path.is_file() && graph.is_complete(),
+                "saved automatic slot is unavailable"
+            );
+            return Ok(AutoSlotSnapshot {
+                slot,
+                colors: None,
+                disk_slot: None,
+                fingerprint: content_hash(&format!("proposed:{profile_id}")),
+            });
+        };
+        ensure!(
+            policy.profile_id == profile_id && policy.conflict.is_none(),
+            "automatic-theme source or profile changed"
+        );
+        // An ordinary font draft may coexist with a stored Auto slot. Verify
+        // policy against the real disk graph, not the in-memory draft graph.
+        graph.verify_revision(&graph.revision())?;
+        let disk = ConfigGraph::load(&graph.root_path)?;
+        policy.verify(&disk)?;
+        let (light, dark) = policy.read_slots()?;
+        let raw = match slot {
+            AutoSlot::Light => light,
+            AutoSlot::Dark => dark,
+        };
+        let mut value: toml::Value = toml::from_str(&raw)?;
+        crate::config_graph::normalize_color_aliases(&mut value);
+        let colors = value
+            .get("colors")
+            .cloned()
+            .context("saved slot has no colors")?;
+        graph.verify_revision(&graph.revision())?;
+        let disk_slot = match policy.applied_mode {
+            Mode::Light => AutoSlot::Light,
+            Mode::Dark => AutoSlot::Dark,
+        };
+        let fingerprint = content_hash(&serde_json::to_string(&(
+            policy,
+            inner.observed,
+            content_hash(&raw),
+        ))?);
+        Ok(AutoSlotSnapshot {
+            slot,
+            colors: Some(colors),
+            fingerprint,
+            disk_slot: Some(disk_slot),
+        })
     }
 }
 
@@ -1019,4 +1119,159 @@ pub fn guard_editor_update(
         guard_manual_theme(app, graph)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use crate::preview_source::{
+        AutoSlot, ExtraSource, PreviewSource, SourceRequest, capture_graph,
+    };
+    use tempfile::TempDir;
+
+    #[test]
+    fn managed_preview_reads_real_slot_and_registry_without_notifications() {
+        let temp = TempDir::new().unwrap();
+        let base = fs::canonicalize(temp.path()).unwrap();
+        let root = base.join("root.toml");
+        fs::write(&root, "[font]\nsize=14.0\n").unwrap();
+        fs::create_dir(base.join("themes")).unwrap();
+        let light = base.join("themes/light.toml");
+        let dark = base.join("themes/dark.toml");
+        fs::write(&light, "[colors.primary]\nbackground='#EEEEEE'\n").unwrap();
+        fs::write(&dark, "[colors.primary]\nbackground='#222222'\n").unwrap();
+        let mut graph = ConfigGraph::load(&root).unwrap();
+        let catalog = ThemeCatalog::load(&base, None).unwrap();
+        let draft = Draft {
+            light: Some(model::SlotDraft {
+                source_path: Some(light.clone()),
+                colors: None,
+            }),
+            dark: Some(model::SlotDraft {
+                source_path: Some(dark.clone()),
+                colors: None,
+            }),
+            disable: None,
+            restore_backup: None,
+            root_metadata_reload: false,
+        };
+        let plan = plan_enable(
+            &graph,
+            "work".into(),
+            &draft,
+            Mode::Light,
+            &catalog,
+            "fixture".into(),
+        )
+        .unwrap();
+        graph
+            .commit_managed_files_with_aux(&plan.expected, plan.writes, plan.aux)
+            .unwrap();
+        let mut policy = plan.policy.unwrap();
+        policy.update_expected(&graph);
+        let data = base.join("appdata");
+        fs::create_dir(&data).unwrap();
+        let registry = Registry {
+            schema_version: 1,
+            policies: BTreeMap::from([(root.clone(), policy.clone())]),
+        };
+        let registry_path = data.join("auto-theme-policies.json");
+        fs::write(&registry_path, serde_json::to_string(&registry).unwrap()).unwrap();
+        let automatic = AutoThemeState::new(data.clone());
+        let tracked = [
+            root,
+            light,
+            dark,
+            policy.light_path(),
+            policy.dark_path(),
+            policy.active_path(),
+            registry_path.clone(),
+        ];
+        let file_stamp = |path: &Path| {
+            (
+                fs::read(path).unwrap(),
+                fs::metadata(path).unwrap().modified().unwrap(),
+                root_identity(path).unwrap(),
+            )
+        };
+        let before = tracked.iter().map(|p| file_stamp(p)).collect::<Vec<_>>();
+        let mut edited = graph.merged.clone();
+        edited.font.size = 20.;
+        graph.update(edited).unwrap();
+        let request = SourceRequest {
+            source: PreviewSource::AutoSlot {
+                slot: AutoSlot::Dark,
+                draft_colors: None,
+            },
+            revision: Some(graph.revision()),
+            profile_id: Some("work".into()),
+            editor_generation: 5,
+        };
+        let snapshot = automatic
+            .preview_slot(&graph, "work", AutoSlot::Dark, false)
+            .unwrap();
+        let frozen =
+            capture_graph(&graph, &request, Some("work"), ExtraSource::Auto(snapshot)).unwrap();
+        assert_eq!(frozen.stamp.disk_slot, Some(AutoSlot::Light));
+        assert_eq!(frozen.stamp.auto_slot, Some(AutoSlot::Dark));
+        assert_eq!(frozen.visual.font.size, 20.);
+        assert_eq!(frozen.visual.colors.primary.background.to_hex(), "#222222");
+        assert!(graph.dirty);
+        assert_eq!(
+            tracked.iter().map(|p| file_stamp(p)).collect::<Vec<_>>(),
+            before
+        );
+        assert!(!data.join("auto-theme.lock").exists());
+        assert!(
+            automatic
+                .preview_slot(&graph, "other-profile", AutoSlot::Dark, false)
+                .is_err()
+        );
+        // Nonactive slot replacement must invalidate this exact source even
+        // when the disk-active file and root still match the graph.
+        fs::write(
+            policy.dark_path(),
+            "[colors.primary]\nbackground='#666666'\n",
+        )
+        .unwrap();
+        assert!(
+            automatic
+                .preview_slot(&graph, "work", AutoSlot::Dark, false)
+                .is_err()
+        );
+        fs::write(&registry_path, "{malformed").unwrap();
+        assert!(
+            automatic
+                .preview_slot(&graph, "work", AutoSlot::Dark, false)
+                .is_err()
+        );
+        assert!(!data.join("auto-theme.lock").exists());
+    }
+
+    #[test]
+    fn proposed_preview_never_creates_registry_directory_or_lock() {
+        let temp = TempDir::new().unwrap();
+        let base = fs::canonicalize(temp.path()).unwrap();
+        let root = base.join("root.toml");
+        fs::write(&root, "[font]\nsize=14.0\n").unwrap();
+        let graph = ConfigGraph::load(&root).unwrap();
+        let data = base.join("not-created");
+        let automatic = AutoThemeState::new(data.clone());
+        assert!(
+            automatic
+                .preview_slot(&graph, "work", AutoSlot::Light, false)
+                .is_err()
+        );
+        assert!(
+            automatic
+                .preview_slot(&graph, "system-default", AutoSlot::Light, true)
+                .is_err()
+        );
+        let proposed = automatic
+            .preview_slot(&graph, "work", AutoSlot::Light, true)
+            .unwrap();
+        assert!(proposed.colors.is_none() && proposed.disk_slot.is_none());
+        assert!(!data.exists());
+        assert!(graph.is_complete() && !graph.dirty);
+    }
 }
