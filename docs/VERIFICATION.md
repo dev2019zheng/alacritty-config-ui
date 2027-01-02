@@ -1,8 +1,15 @@
-# v1.3 实施验收记录（保留 v1.2 CI 与发布证据）
+# v1.4 实施验收记录（保留 v1.2/v1.3 历史证据）
 
-更新：2026-12-31 UTC。对应 [验收矩阵](ACCEPTANCE.md) 全部 123 项（85 原有 + 38 新增）；上一轮实现分支 `feat/ui-redesign`，功能集成基线 `30fa357`。本记录区分已运行的部分证据与每项完整验收，不能用单元测试或浏览器示例当作真实 Alacritty GUI 通过。
+更新：2027-01-02 UTC。已批准 v1.4（2027-01-02 12:10 UTC）；上游 v1.3 已合并 `ad01ee0a50ebb9826989ad434a897306fa3d14e0`，rolling prerelease 已成功。精确 R6 head `b9d9d1cebb8f61d11f40de0fbb3b9cfeddf7853c` 常规 CI 4 jobs 及真实 Linux X11 0.17 主14/独立 strict7 范围通过；master CI 4 jobs 已成功。证据见 [R6](evidence/v1.3-r6.md)，全部 38 项 v1.3 新增完整状态仍 Not run。v1.4 68 项全部 Not run，191 项总计。设计批准不等于实现或发布批准。 85 项原完整状态不变；38 + 68 新增完整状态均 Not run。区分实际文件/准确窗口加载配置/屏幕像素；以下原型及源级 fixture 不算 native 功能通过。
 
-## v1.3 R5 实际 Doctor 缺失导入与独立复制、R6 待验证（2026-12-31 UTC）
+## v1.3 R6 最新真实结果（精确 head）
+
+- [R6 证据说明](evidence/v1.3-r6.md)、[净化 JSON](evidence/v1.3-r6-native-evidence.json) 保存四个常规 CI jobs 通过、真实 Linux X11 主14与严格独立7范围 success/cleanup。
+- 两组实际 Alacritty 0.17 精确窗口已加载配置的只读 IPC 证据各 10/10，非逐像素观察；兼容同既有 PID，仅允许 Root mtime/系统 ctime；strict 合成进程完整重启一次后同新 PID、Root 完整状态不变。
+- 主 smoke 真实独立副本保存与解除登记哈希、共享 overlay、portable env 排除/round trip、Default 生命周期均通过；完整跨平台、异常与遗留项未完成。PR #4 合并/发布、master CI 后续成功不自动提升任何完整验收。
+- 以下 R5/R1–R4 均历史证据，不再是下一步或当前状态。
+
+## v1.3 R5 历史实际 Doctor 缺失导入与独立复制（R6 前）（2026-12-31 UTC）
 
 [Draft 功能 PR #4](https://github.com/dev2019zheng/alacritty-config-ui/pull/4) R5 head 989bc0fcc4843d574cd0f42078999d88e00526bf；下列结果仅归属此精确提交。文档 PR #3 已合并，功能仍 Draft。
 
@@ -131,9 +138,9 @@ D13 文档远端 head `dc19b47de86938575030ddaf5ba2a34058e268bb` 为产品已批
 
 - **R4（真实 IPC runner 依赖）**：补充 Ubuntu 24.04 上的 `libxkbcommon-x11-0` 与 `libxkbcommon-x11-dev`，编译前用 `ctypes.CDLL` 验证 versioned/unversioned 动态库可加载，保留此前所有真实 GUI/导入/哈希/IPC 断言。此修复仅调整 PR 专用 CI 与测试诊断；不重写已通过的编辑器逻辑，不把缺失库视作软件功能 Pass。新增早期 Alacritty 退出码与隔离日志最后 8192 bytes 的诊断，已用上轮真实失败日志和正反例验证；workflow YAML/只读权限、Python AST 和 CLI 入口通过。最终 R4 head 的两个工作流之后已成功，结果详见本页首节。
 
-## 阻塞与下一步
+## 当前阻塞与下一步
 
-R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与三平台常规 CI 已通过，PR #2 已合并并滚动预发布。尚有 macOS/Windows GUI、其他原生终端交互、Wayland、单窗口 IPC、800×600/DPI、辅助技术、性能、断网安装包及签名/公证等未验收。v1.3 已完成 S13 合同与阶段测试，继续 X13 集成、最新代码原生回归和 V13 实机验收；维护者负责独立 docs PR #3 的合并，master push 会自动发布 rolling prerelease。
+上游 v1.3 已合并、R6 精确 head 的常规 CI 与实际 Linux X11 0.17 主/strict smoke 已通过，master CI/rolling 发布完成；见顶部与 R6 证据。macOS/Windows GUI、Wayland、旧版真实 OS 切换、800×600/DPI、辅助技术、性能、离线安装、托盘/真实登录/启用登录后卸载、权限/并发/失败矩阵及签名/公证仍需实际验收。D14 文档先行，P0→P1→P2，独立 Q13/Q14 延续真实验收；不自动合并或发布。
 
 ## 完整验收状态
 
@@ -228,7 +235,7 @@ R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与�
 | O06 | Driver.js 正式依赖及离线运行 | D/F 真实 npm 1.14.0（锁定、MIT 许可）、本地包及无 CDN；真实安装包断网路径未验收。 | Not run |
 
 
-## v1.3 新增验收登记（实现与集成中）
+## v1.3 新增验收登记（已合并；完整验收仍未完成）
 
 以下 38 项均缺完整原生验收，状态保持 Not run；上节已记录真实部分证据，不能视作整项 Pass。设计交互已获批准，浏览器样例不得计作原生验收。
 
@@ -238,7 +245,7 @@ R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与�
 | DC02 | TOML 语法、类型、范围、枚举、Unicode、重复键、dotted/inline/AOT；三版本真实解析器对照 1.1 差异。 | DC core 语法/跨度/TOML 1.0 保守检查；全版本/平台未验收。 | Not run |
 | DC03 | 合法但 UI 不支持、env、复杂数组、未知字段保留；未知版本/无 CLI 明确有限覆盖。 | DC core 保留未知与支持范围；完整原生未验收。 | Not run |
 | DC04 | 来源链、同文件重复引用、legacy precedence、数组拼接、字段有效来源；真实 0.17 IPC 对照可报告字段。 | S13 import 合并及 DC core provenance；R4 真实 GUI 旧键来源精确 Work 文件，解析器三版本/实际其他来源和复杂覆盖待验。 | Not run |
-| DC05 | 缺失/坏/非字符串/cycle/depth>5/symlink/只读；原生跳过或不完整图明确，禁止危险修复。 | R5 实际缺失 import 精确路径/错误/Partial check、未创建缺失文件、扫描前后源 hashes 相同、恢复原 Work graph 和 Default/preset 哈希通过；其他深度和循环 fixture 保留，完整真实异常待验。 | Not run |
+| DC05 | 缺失/坏/非字符串/cycle/depth>5/symlink/只读；原生跳过或不完整图明确，禁止危险修复。 | R6 真缺失 import 路径/错误/只读 Partial 诊断、原图恢复通过；完整深度/cycle/坏路径权限与平台仍待验。 | Not run |
 | DC06 | 三版本及各平台/restart 规则与真实探测，WheelUp/Down、Wayland、macOS-only/blur；既有值保留。 | DC 规则已实现；实际各版本平台行为未验收。 | Not run |
 | DC07 | 白名单修复 diff、取消零变更、接受仅 dirty、Save/重读、非目标 hash 不变；冲突/预设/只读拒绝。 | R4 真 GUI 预览/取消零 dirty/写入、有效修复仅草稿、显式 Save 后实际 legacy reload 迁移、字号与外部注释及非目标 hashes 保留；完整其他异常/平台待验。 | Not run |
 | DC08 | 外部编辑/并发扫描/保存/Profile 切换使旧计划失效；半失败回滚，草稿保留。 | R4 真 GUI 修复计划生成后合成外部注释改动→过期可见拒绝，未启用 Save、当前/其他文件 hashes 保留；刷新后安全计划成功保存，跨平台/并发全量待验。 | Not run |
@@ -249,26 +256,102 @@ R4 真实 Linux GUI、配置保存重读及 Alacritty 0.17 全局 IPC 烟测与�
 | AUTO01 | 默认手动关闭监听，跟随系统默认为严格模式（兼容 Root mtime 关闭），UI 明暗不触发 Save/终端文件写入；升级旧策略/新建/导入 Profile 不继承 opt-in。 | R4 主实际 Manual 独立外壳与独立 strict 默认兼容关闭（UI 实际未勾选）通过；升级/导入与各平台待验。 | Not run |
 | AUTO02 | 两槽选择、预览、草稿、取消零磁盘变化；非活动槽保存不更新 active。 | R4 strict/兼容真实双槽及 preview review cancel 不修改文件、非活动槽 Save 不改 active/Root，通过；其他平台/边界待验。 | Not run |
 | AUTO03 | 首次授权准确路径/diff/备份，事务只写管理文件及精确 import；原 base/theme/preset/绑定/非颜色 hash 不变。兼容通知须独立明确确认已验证 Root 路径及仅 mtime 副作用，默认不触碰 Root。 | R4 两实际分支真实初次受管 import/授权审查与原 sources hashes，通过；授权 mtime-only 与严格无 Root 自动改动均已证明；完整异常及各平台待验。 | Not run |
-| AUTO04 | 真实 OS Light↔Dark ≥10 轮；默认严格模式首次设置后完整退出/重启受影响 Alacritty 进程一次，后续每次只替换 active、Root SHA/身份/权限/mtime 不变；兼容 opt-in 分支须证明启用 import 前已运行的同一实际目标进程/窗口不重启并真实切换 ≥10 轮，每次仅 Root mtime 通知、其 bytes/身份/权限等不变；重复/同色去重，无额外通知。0.16+ 仅准确目标窗口只读 IPC/可复核观察，0.15.1 实际终端观察；不以全局或其他窗口值冒充。 | R4 真 Linux X11 0.17 两独立方案各10轮，兼容同原 PID/准确窗口 mtime-only，strict 首次完整 fixture restart 后同新 PID/准确窗口、Root SHA/身份/权限/mtime/ctime 不变；两方案均 global+exact-window 只读 IPC/真实 active，其他 OS/旧版本仍未验收。 | Not run |
+| AUTO04 | 真实 OS Light↔Dark ≥10 轮；默认严格模式首次设置后完整退出/重启受影响 Alacritty 进程一次，后续每次只替换 active、Root SHA/身份/权限/mtime 不变；兼容 opt-in 分支须证明启用 import 前已运行的同一实际目标进程/窗口不重启并真实切换 ≥10 轮，每次仅 Root mtime 通知、其 bytes/身份/权限等不变；重复/同色去重，无额外通知。0.16+ 仅准确目标窗口只读 IPC/可复核观察，0.15.1 实际终端观察；不以全局或其他窗口值冒充。 | R6 compatibility 真实既有 PID/准确窗口十次，strict 独立一次 fixture restart 后同新 PID/窗口十次；global/exact-window read-only get-config 和文件状态验证，不是 pixel；其他平台/版本仍未验收。 | Not run |
 | AUTO05 | 无 IPC、live reload 关闭、CLI 未安装；区分系统/磁盘/兼容通知/准确终端确认，未经证据不宣称生效。live reload off 无 mtime 通知、不擅改开关；首次严格模式完整重启指引，不仅新开同一进程窗口，不自动关闭或启动终端。 | R4 真严格的 review/状态明确一次完整进程重启，实际 fixture 重启而非 app 代为终止；兼容准确窗口只读 IPC，live reload off/无 IPC 与其他异常仍待验。 | Not run |
 | AUTO06 | Root 颜色覆盖、legacy imports、混合主题、相对路径、循环/缺失/Nix symlink/只读/多 Profile 共用冲突安全拒绝，Doctor 可定位；兼容通知前必须核验 Root 所有权、规范路径、真实文件身份与安全权限，任何危险链接/歧义拒绝。 | AT core root/mixed/身份守卫与 R2 native 单测；实际硬链接 Profile alias 拒绝，完整 Auto 异常组合待验。 | Not run |
 | AUTO07 | dirty/Save/恢复操作期间暂停最新系统事件，恢复后只应用最终期望，草稿不丢失；未成功提交 active 内容变化、仅预览/非活动槽/重复事务不触碰 Root mtime。 | R4 主实际 Pause/Resume/dirty Discard 最新信号及独立 strict nonactive Save/Pause/Resume 保证 Root 元数据不变；完整并发/各平台待验。 | Not run |
 | AUTO08 | 外部编辑、权限失败、中断、并发实例/重复事件不抢写，保留最后成功颜色，可恢复；兼容模式 Root 已变/身份冲突/通知失败时不重写、不替换不安全路径，清晰区分 active 已保存与通知失败/原生未知，不伪成功。核对 Root SHA256、inode 或文件 ID、权限及 mtime。 | R4 真 strict/兼容 Root 内容、实际身份/权限和去重、strict mtime/ctime 不变；外部冲突/权限失败/并发实例等完整仍待验。 | Not run |
 | AUTO09 | 暂停保持 active，恢复复验；恢复启用前配色/保留当前并解除管理两分支、外部冲突保护；撤回兼容通知后继续严格模式，下次真实变化只更新 active，不更新 Root mtime。 | R4 两真实分支 Disable/Restore-original 实际原配色+import/原件保留且关闭不再写，暂停恢复通过；Keep current、撤回兼容、全异常仍待验。 | Not run |
-| AUTO10 | 前台默认、托盘与登录启动独立 opt-in、Quit/禁用/卸载清理、重启补偿，不残留未经授权监听。 | 后台/登录辅助实现；真实平台登录/托盘/卸载均未验收。 | Not run |
-| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；严格/兼容通知 0.17 主验收、0.16.1/0.15.1 回归；使用真实准确目标终端而非模拟、全局或未确认窗口值；不可支持的环境明确降级。 | R4 Linux X11 0.17 实际 Portal 两独立 strict/compat 方案各10轮同准确终端均证实；Wayland/macOS/Windows/0.15/0.16 等真实平台/版本未验收。 | Not run |
+| AUTO10 | 前台默认、托盘与登录启动独立 opt-in、Quit/禁用/卸载清理、重启补偿，不残留未经授权监听。 | 后台/login helper 已实现；真实 login/tray/uninstall 仍未验；应用包外注册与启用后实际卸载需按 COMPATIBILITY §7 的独立 disposable OS fixture 验证。 | Not run |
+| AUTO11 | macOS/Windows/Linux X11 与 Wayland 各真实系统信号和终端生效；严格/兼容通知 0.17 主验收、0.16.1/0.15.1 回归；使用真实准确目标终端而非模拟、全局或未确认窗口值；不可支持的环境明确降级。 | R6 Linux X11 0.17 两策略实际 Portal 各十轮、named window loading/IPC/file-state 成功；Wayland/macOS/Windows/0.15/0.16 等真实平台/版本未验收。 | Not run |
 | AUTO12 | 双语、两种外壳主题、键盘、状态/错误/取消，真实系统/期望/磁盘/兼容通知/准确终端已验证状态区别；兼容开关明确仅 mtime、默认关闭与可撤回；无网络/遥测/写 IPC。 | R2 真实 Linux 英文状态及授权文案在烟测中观察、准确窗口证据获；双语/明暗、窄窗/辅助技术完整待验。 | Not run |
-| PRF01 | Default 固定置顶且不可移除/改名/任意换绑（UI 与后端双重保护，清单损坏/restart 仍保留）；按三版本/平台发现实际路径；无文件显示内置值，只有显式确认才创建；只读/损坏交 Doctor、不自动修复；选择器搜索、键盘、明暗双语、窄窗、重启恢复。 | PF core Default 保留/精确发现；R3 真 Linux 0.17 实际 Default 无 --config-file 启动、原生发现和目标窗口已验证；无文件/显式创建、清单恢复、三版内置模型及全平台未验收。 | Not run |
+| PRF01 | Default 固定置顶且不可移除/改名/任意换绑（UI 与后端双重保护，清单损坏/restart 仍保留）；按三版本/平台发现实际路径；无文件显示内置值，只有显式确认才创建；只读/损坏交 Doctor、不自动修复；选择器搜索、键盘、明暗双语、窄窗、重启恢复。 | R6 真 Linux Default 实际发现/无 --config-file、虚拟 Default 不自动写、显式创建、Default protected/retained 通过；native core 损坏 manifest 创建前拒绝，未创建父目录/目标且原 bytes 保留；损坏 UI、跨版本平台仍待验。 | Not run |
 | PRF02 | 新建空白、登记既有、重名/别名/缺失/权限异常处理，外部 hash 不变。 | R3 真 Linux Work 登记与同 inode 硬链接别名拒绝，原 Work/Default 源哈希未改；完整异常与独立新建待验。 | Not run |
-| PRF03 | 复杂图深拷贝（嵌套、相对/绝对、重复、特殊字符、TOML1.1/旧版、未知/注释）；只改副本；失败清掉 staging 不注册。 | PF core 重复嵌套/注释副本 fixture；R5 实际深复制 root 字号20、相对导入文件在副本目录、未知 env 保留、实际保存副本字号21且 Work 原源哈希不变；复杂图和异常/跨平台待验。 | Not run |
-| PRF04 | 共享基线真实优先级；标量 overlay 生效且 Base 不变；继承数组删除/不可表达拒绝；外部变更冲突。 | S13 层级图保护、PF 共享机制；R5 解除登记后只读 WebDriver 观察失败，真实 overlay/复杂数组尚未到达。 | Not run |
-| PRF05 | 自定义改名/移除/重定位不删移原文件，不停止已有终端；全部自定义移除后 Default 仍存在；移除当前项时遵循草稿保护并回 Default；清单损坏、保存失败、重启恢复。 | PF core manifest/root 保护；R5 实际 Clone 确认解除登记后界面 Operation complete、只余 Default/Work，随后复制文件 hashes 未执行（只读 WebDriver stale）；Default 生命周期与完整文件/恢复保护待验。 | Not run |
+| PRF03 | 复杂图深拷贝（嵌套、相对/绝对、重复、特殊字符、TOML1.1/旧版、未知/注释）；只改副本；失败清掉 staging 不注册。 | R6 真 Linux 独立深复制相对依赖、实际保存 font21、原 Work hash 保留，解除登记副本文件保留；复杂图及失败/各平台仍待验。 | Not run |
+| PRF04 | 共享基线真实优先级；标量 overlay 生效且 Base 不变；继承数组删除/不可表达拒绝；外部变更冲突。 | R6 真 Linux shared base 继承 font20、own overlay 保存22，源与输出 hashes 保留；复杂数组/外部变更及各平台仍待验。 | Not run |
+| PRF05 | 自定义改名/移除/重定位不删移原文件，不停止已有终端；全部自定义移除后 Default 仍存在；移除当前项时遵循草稿保护并回 Default；清单损坏、保存失败、重启恢复。 | R6 真 Linux 独立 Clone 与 portable 解除登记后文件哈希保持，Default 保留；完整 rename/relocate/损坏与重启恢复、各平台仍待验。 | Not run |
 | PRF06 | dirty/主题试览/无效输入切换三分支；Save/目标读失败、快速切换与过期异步事件无串写。 | R3 真 Linux 独立 Work 连续真实字体编辑/Cancel/Discard/Save 切换全部通过，目标20实际写回、Root 哈希隔离，R2 raw018 竞态实际复验已通过；其他异常/平台和代际并发完整待验。 | Not run |
-| PRF07 | 各 root Save/备份恢复隔离、外部修改保护、独立预览不显示已切走数据。 | R5 真 Linux 登记/取消/放弃/独立 Work Save 实际哈希隔离及独立副本 Save 21 不改变 Work 原源，再次通过；真实备份恢复及独立预览/剩余边界待验。 | Not run |
+| PRF07 | 各 root Save/备份恢复隔离、外部修改保护、独立预览不显示已切走数据。 | R6 真 Linux Work 与独立副本 Save 哈希隔离、原源未动；完整备份恢复/独立预览及跨平台仍待验。 | Not run |
 | PRF08 | 实际 shell/cwd/env 编辑回读，空格/Unicode/argv、缺 shell/目录、旧键和权限冲突，日志不记录 env 值。 | R3 真 Linux Default/Work 启动审核 argv、实际进程 cwd/env、合成子进程/shell 校验无秘密值回显；完整跨平台/冲突等边界待验。 | Not run |
 | PRF09 | 三平台实际启动 Default（无 --config-file、正确默认发现/无文件时内置值）与不同 root 的自定义 Alacritty 0.17 窗口、两色/标题/cwd/shell；自定义启动不改全局配置，发现路径变化或坏文件不可虚报；0.15.1/0.16.1 回归，失败不虚报。 | R3 真 Linux 0.17 Default 不带 --config-file、Work 用明确 root，实际 global+准确窗口只读 IPC title/font13/20；无文件/其他平台/旧版本及失败边界尚未完整。 | Not run |
 | PRF10 | 首次或参数变更授权、外部命令/环境审查不自动 launch；无 CLI/版本未知, dirty 启动三分支及保存失败不会启动。 | R3 真 Linux dirty Launch Cancel 与 Launch saved；实际终端已保存20而编辑器23保留至主动 Discard，无文件串写；Save and launch、权限复核及其他失败/目标版本平台待验。 | Not run |
-| PRF11 | 目录包 export/import round-trip、相对导入、机器依赖、敏感排除、不带授权；路径逃逸/链接/碰撞拒绝。 | PF core 图复制/路径安全；R5 在解除登记后只读 WebDriver 观察失败，真实 GUI portable round-trip 尚未到达。 | Not run |
+| PRF11 | 目录包 export/import round-trip、相对导入、机器依赖、敏感排除、不带授权；路径逃逸/链接/碰撞拒绝。 | R6 真 Linux portable 默认 env 不出包、实际 export/import round-trip/解除登记文件哈希保留；所有路径/碰撞/异常及平台仍待验。 | Not run |
 | PRF12 | Doctor scope/过时计划拒绝，路径身份哈希不串。 | R4 真 Work/Default scope/hash 实际隔离，Doctor external stale-plan 拒绝与显式保存仅 Work 通过；跨 scope 切换/并发及各平台待验。 | Not run |
 | PRF13 | Auto 与 Profile 唯一路径/默认关闭/移除停监听；Default 无真实可写文件不可启用自动主题，实际根变化暂停策略；跨 Profile 并发/共享基线冲突，其他源原 hash。 | AT/PF backend root/共享守卫；真实 OS 跨 Profile 未验收。 | Not run |
-| PRF14 | 现有六页/五步引导/主题选中 Save/已有 85 项回归；新增项真实功能无占位，缺证据不得标通过。 | R5 真实 Linux v1.2 smoke、strict/兼容 Auto 各10轮、Profile Save/Launch、Doctor 修复/缺失导入及独立副本 Save 通过；主 smoke 在解除登记后的只读观察 HTTP404 stale，完整 85+38 仍待验。 | Not run |
+| PRF14 | 现有六页/五步引导/主题选中 Save/已有 85 项回归；新增项真实功能无占位，缺证据不得标通过。 | R6 四常规 CI jobs 与真实 Linux X11 0.17 主14/独立 strict7 范围通过；全85+38、其他平台/版本未验收。 | Not run |
+
+
+## v1.4 新增验收登记（68 项；全部 Not run）
+
+原评审原型完成浏览器设计交互 smoke：Saved/Draft/Trial/A-B 与 stale、字体安全单码点、主题比较/导入、focused capture、Hints local match、双语/明暗与 800×600。原型不是真实 Tauri/Alacritty；无新原生测试。新生产证据在实际执行前不得填 Pass。完整条件见 [ACCEPTANCE.md](ACCEPTANCE.md)；[COMPATIBILITY §7](COMPATIBILITY.md#7-v14-已批准的版本化行为与具体回归-fixture) 的源级测试合同按对应 ID 实施。
+
+| ID | 模块 | 完整条件 | 证据及未覆盖项 | 完整验收 |
+|---|---|---|---|---|
+| NPL01 | Native Preview Lab | 默认即时模型保留；用户显式 Try 才进入原生，未安装/版本未知/二进制不符均可恢复；无配置显示模型或明确内置值试览，绝不自动创建 Default。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL02 | Native Preview Lab | Saved/Draft/Theme trial/Auto 非活动槽严格辨别来源、待保存状态不变；真实草稿的单项色/字号变化可试览，Saved 实际保持旧值，主题试览未应用。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL03 | Native Preview Lab | 生成实际版本可解析的视觉 allowlist TOML，完整复核源字段/强制安全替换；无原 import、shell/env、command/chars bindings、hints/bell/debug 外部路径；含恶意 fixture 仍不执行其命令。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL04 | Native Preview Lab | 真实已选绝对二进制、结构化 argv、固定 bundled helper、最小环境和唯一临时 cwd；含空格/Unicode 路径正确，链接/替换/版本变更/资源错误/缺依赖安全拒绝。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL05 | Native Preview Lab | 固定有限 ANSI 样本、四字形和 Unicode 样本在实际原生窗口展示；helper 不能变 shell、不会执行输入/子进程/网络；控制字符、超限标量/任意参数安全拒绝。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL06 | Native Preview Lab | 真实 macOS/Windows/Linux 目标版默认键鼠动作及 hints opener、默认新进程/新窗口路径已审计并实际测试禁用（空配置不能作证明）；无写 IPC/OSC52/自动剪贴板修改。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL07 | Native Preview Lab | 实际两个独立真实 A/B 窗口，标签/版本/来源正确、最大并发受控；一侧失败明确报告与清理，不将同一进程/网页窗口当双侧已启动。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL08 | Native Preview Lab | 0.17 三个平台及 X11/Wayland 实际视觉效果：颜色/透明度/字体/字符网格/内边距与安全窗口默认配置，特殊窗口模式经明确选择才试；不支持 blur/装饰等真实门控。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL09 | Native Preview Lab | 准备/刷新/停止时校验 RootIdentity/GraphRevision/外部变化、Auto 与当前草稿/Profile 的竞态；旧计划拒绝、新结果不串页、现有窗口标快照过期；未保存草稿不丢失。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL10 | Native Preview Lab | 用户关闭/窗口关闭/刷新/取消/超时/退出/失败收回所属子代与临时目录；同名其他进程/旧 PID/未知归属完全不动；Windows Job/Unix 子进程实际验证。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL11 | Native Preview Lab | 中断/崩溃恢复、路径替换和文件占用清理安全，旧会话目录身份不符拒绝删除；源 Root/Base/Theme/preset/自动主题哈希、mtime、文件身份/权限及备份不变。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL12 | Native Preview Lab | 进程发起/helper 就绪/真实窗口验证/观察/模型证据分级，原生失败、timeout、CLI output limit 不报假成功；无终端内容、键盘、env、原始日志采集或网络上传。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL13 | Native Preview Lab | 0.15.1、0.16.1 实际 CLI 与 native preview/helper 回归，Linux X11/Wayland、macOS、Windows 各注明实际支持与 Not run；包内 helper 架构/签名/权限/无外部运行时依赖、离线可用。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| NPL14 | Native Preview Lab | 两种应用主题、两种语言、800×600 窄窗、键盘/焦点回退、关闭/过期/错误正常；不影响原独立 Webview、Guide、普通 Profile Launch 和原 123 项流程；不新增第七页。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD01 | Font Doctor | 四个字形各自实际系统 face 查询、显式值/继承/默认及匹配来源正确；Normal 存在、Bold/Italic 缺失等分别识别，现有原值不改。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD02 | Font Doctor | 同名/本地化/generic family/集合 index/variable font/合成样式区别，实际 face identity 与候选/未知准确；无法解析、安全权限拒绝可恢复。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD03 | Font Doctor | 固定样本 ASCII、Nerd PUA、Powerline、CJK、Emoji、box drawing 按每 face 实际码点 cmap 查询，有/无/未知与 x/y 分母正确；参考具有已知覆盖的许可合规 fixture。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD04 | Font Doctor | 自定义单码点本地检查，有效代理对表示单个补充平面标量时正确接受，未配对代理项、ESC/C0/C1/DEL/双向或格式控制/行分隔符/任意多行/超限拒绝；不执行/拼接输入，不保存用户文本或上传。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD05 | Font Doctor | 真实母字形 advance/等宽 metadata 和测量容差、比例字体与固定宽度 fixture、双宽/零宽/缺失字符正确隔离；不能由 CSS 判定真实终端。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD06 | Font Doctor | 实际平台 fallback API 可证时才列候选，版本化匹配日志只展示受控证据；无可用 API/真实最终 face 未确认时 Unknown，不伪报 Alacritty 最终 fallback 链。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD07 | Font Doctor | Emoji ZWJ/组合和 VS 样本只能作原生视觉观察，单码点命中不等同完整 shaping；不同 Nerd Fonts 版本/PUA 字形差异不宣称通用支持。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD08 | Font Doctor | `builtin_box_drawing` 真开关、0.17 内建字符与旧版差异在实际窗口验证，文件缺字但内建可见的分支不标错误；0.15.1/0.16.1 回归。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD09 | Font Doctor | 用户显式采用已安装候选仅改变当前正确 face 草稿；取消/单项撤销/实际 Save 回读、未知字段及其他 face/Profile/主题原样保留；不创建虚构 font fallback 键。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD10 | Font Doctor | 慢字体枚举/坏字体/字体集变化/路径身份改变/外部编辑/切 Profile/Cancel 均中止或过期，缓存有限且不会串 face，离线不阻塞正常页面。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD11 | Font Doctor | Font Doctor 与配置 Doctor 导航、Native Preview Lab 复用实际样本；标清所选 face、系统候选、模型、真实用户观察、证据来源，未安装原生程序仍能做本地支持的静态检查。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| FD12 | Font Doctor | 三平台原生字体查询与测试用许可字体覆盖证据；双语两主题键盘/窄窗/焦点，字体不自动安装/下载、无数据上传、扫描/试览不触发 Save；原 Font 功能完整回归。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS01 | Theme Studio | 原主题来源/筛选/搜索与选择 Save 行为保留；收藏实际主题，跨重启本地持久，收藏/取消/筛选无 TOML 或草稿/Save 修改，同名不同源独立。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS02 | Theme Studio | 路径别名/移动/缺失/损坏收藏可见且不猜同名、不删文件；本地偏好损坏可恢复、切 Profile 不串数据。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS03 | Theme Studio | A/B 同固定样品/字体，明确 saved/draft/candidate/slot 来源、有效值/继承，交换/关闭/窄屏均不改现有草稿及磁盘；明确采用才启用 Save。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS04 | Theme Studio | Compare/Contrast/转换旧结果在 source hash、root/profile/slot/revision 变化后失效，异步返回不能覆盖别的目标；外部内容读取错误明确。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS05 | Theme Studio | W3C sRGB 比率黄金测试黑白=21:1、同色=1:1、阈值使用未四舍五入数；正常/高亮/暗色与 foreground/background、样例 cursor/selection/search/hint/indicator/footer 明确配对。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS06 | Theme Studio | 透明度 <1、transparent 背景策略、动态 Cell*、truecolor/OSC/用户自设色时报告“配置/示例/未知”边界；不声明 WCAG 终端认证，不采集桌面、不假最小对比度；软件 UI AA 不回归。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS07 | Theme Studio | 单处建议展示前后色值、实际目标与样例比率；取消零写入，采纳仅明确草稿且可撤销；用户低对比度仍可正常保存。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS08 | Theme Studio | 0–15 映射现有 Normal/Bright；16–231 默认 6×6×6、232–255 灰阶和 16/255 边界准确；阻止 15/256、负数、非整数/无效 RGB 的 indexed 写入，缺失值不物化。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS09 | Theme Studio | 真实三版 indexed 覆盖/清除回退及重复索引首项胜出（含两级 imports）；保护原顺序、注释、非法/未知行；共享只读有效来源不能假覆盖，安全副本可行。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS10 | Theme Studio | hint start/end 独立固定 RGB/Cell* 保存与回读，真实标签首/后字符；indicator 两个独立 None/显式色及实际反向 primary；footer 独立明确定义/省略回退；都用真实三版终端样例验收。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS11 | Theme Studio | 本地 TOML 色片段与混合配置显式提取，TOML 1.0/1.1 版本回归；不跟随 import/执行其他字段/改原件；支持色值往返且未知/非颜色损失可见。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS12 | Theme Studio | iTerm2 标准 XML/普通二进制 plist：ANSI 0–15/主色/光标/选区正确映射，Light/Dark variant 与通用回退明确；导出合法 sRGB 8-bit 映射可复读。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS13 | Theme Studio | 非 sRGB/ICC、legacy/无色域、alpha、超范围/NaN、精度压缩及不支持 iTerm2 字段真实报错或显式接受损失，不能静默近似/改变 opacity。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS14 | Theme Studio | Windows Terminal 单 scheme/多方案/明确本地 settings schemes，JSON/JSONC、#rgb/#rrggbb、purple/brightPurple 映射与可选字段，实际导出单 scheme；从不改真实 WT settings 或执行 profile/action。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS15 | Theme Studio | 导入/导出准确映射表及不支持/缺失/动态符号/目标默认/扩展字段损失；取消、出错、无有效源、必要颜色未知均零写入；有效跨格式 round-trip 用明确交集验证，不称完整无损。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS16 | Theme Studio | 本地文件 size/深度/数量、XML 外部实体/远程 DTD/重复键/损坏二进制、JSON/JSONC/TOML 重复键与恶意命令/path 数据安全拒绝；无网络请求，原件不变，敏感非颜色字段不进入输出/日志。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS17 | Theme Studio | 原子 no-clobber 新建/导出与源 revision、目标权限/别名/系统/预设/已有路径碰撞、并发改动、失败清理、重新解析成功才提示；导出草稿不写当前 Root、不清除 Save 状态。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS18 | Theme Studio | 手动采用明确 Save/复读、原归属/未知字节/备份不回归；Auto 目标 Light/Dark 明确且无串写，非活动槽保存不改变 active 或 Root metadata；活动槽完整快照及恢复、strict/已授权 mtime-only 边界、dirty/外部冲突等均维持 AUTO01–12。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS19 | Theme Studio | 双语、明暗外壳、键盘/焦点/屏幕阅读器、800×600 窄窗、警告不只颜色、真实 256-grid/对比可操作；现有 174 套预设实际读取/应用与源文件保护复验。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| TS20 | Theme Studio | 真实 Tauri+固定 Alacritty 0.17.0 和 0.16.1/0.15.1 原生对照，安全临时 fixture 及实际渲染/配色来源证据；macOS/Windows/X11/Wayland 按实际支持执行，外部目标 iTerm2/WT 真实验证独立记录，未运行项明确 Not run；原版本 123 个 ID 保留。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS01 | Shortcut Studio | 版本/平台目录精确 SHA、order、位置、内部动作与原生非 test 分支对照；Windows Alt+Enter/macOS Command/Linux 共用，动态协议不假作静态表。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS02 | Shortcut Studio | 无安装/未知/0.18-dev/跨平台参考只读，WheelUp/Down 0.17、0.16 Vi 新动作兼容门槛，历史未知行不改。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS03 | Shortcut Studio | 真正多层 import、重复引用、数组合并、默认/custom/继承/覆盖 provenance、未知源不可编辑，稳定源内行身份。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS04 | Shortcut Studio | 独立测试 native triggers_match 默认删除与 contains(required)/notmode 运行匹配，大小写/同义 mods/特殊键/位置；disjoint required 可共存、互斥模式均覆盖，两结果清楚区分。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS05 | Shortcut Studio | Ctrl+L 与平台多动作真实顺序、有意重复不自动去重，实际隔离终端多条件/模式行为；跨文件重排拒绝。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS06 | Shortcut Studio | 覆盖/取消覆盖/恢复、None vs ReceiveChar 单行及有序同组行为，真实自有 helper 接收字节与原生动作。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS07 | Shortcut Studio | 聚焦键鼠捕获、release/repeat/IME/Dead/AltGr/位置、手工录入，Esc/失焦/取消清理、不可识别不猜；无全局记录。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS08 | Shortcut Studio | 显式 native 自有窗口诊断，三平台实际 --print-events 与 Winit scancode 往返能力、焦点过滤/限额/进程清理；不可用明确手工兜底。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS09 | Shortcut Studio | 精确 diff、撤销、显式 Save 往返，限定目标源变更；inline/AOT/Unicode/注释/未知/command/既有 chars 原样或必要语义保留，保护源 hash 不变。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS10 | Shortcut Studio | 外部修改、快速录入、切 Profile、保存失败、备份恢复、Auto 事件使旧 plan 失效，单写者隔离、草稿不串、无配置/只读不写。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS11 | Shortcut Studio | 与 Hint 触发冲突/三版本 dispatch 差异；0.17 IPC 缺失显示未知、模型标签，不伪称运行键表；无用户命令、宏、shell 执行。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SS12 | Shortcut Studio | macOS/Windows/Linux X11/Wayland 可用组合真实 UI 明暗双语、焦点、键盘、窄窗、筛选、可恢复错误与旧版本 native 回归。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH01 | Smart Hints | 默认隐式 URL 与显式空/非空 enabled 区分，平台实际默认只读；首次新增两种明确决策，取消零写，恢复正确，不重写既有 command。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH02 | Smart Hints | URL、POSIX/Windows path、SHA、UUID 模板真实目标引擎编译，命中/不命中/边界/Unicode 例，默认 Copy，不断言路径存在或链接安全。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH03 | Smart Hints | Native hybrid DFA/smart-case、inline flags、转义、lookaround/backreference 错误、空匹配/复杂度/worker 限额/取消/超时、Unicode offset/命中限制，不冻结 UI/不持久上传样本。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH04 | Smart Hints | 实际 alphabet/regex/hyperlinks/post_processing/persist/action/binding/mouse 合法配置往返，旧版作者化验证，command/unknown 与未编辑源 hash 保留。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH05 | Smart Hints | 原生 Copy/Select/MoveViModeCursor/Paste 在隔离终端固定样例实际观察，Paste 风险提示，任意命令无执行；样本 raw match 与真实 OSC8/网格软换行及后处理分别展示。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH06 | Smart Hints | 快捷键共享捕获/模式冲突/多 Hint 顺序，真实 0.15.1/0.16/0.17 dispatch 对照，标签/鼠标修饰、mouse reporting Shift fallback、mouse Hint 首个命中及 OSC8 优先、persist 留证。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH07 | Smart Hints | 嵌套 import/数组拼接、shared/readonly/无法归属、复杂 command/未知版本保留，仅自有行改；不能跨文件伪装删除，默认行为变化清楚确认。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH08 | Smart Hints | Diff/取消/撤销、外部改动/过期拒绝、Save 失败/备份恢复、切 Profile/并发 Auto 不串写、源与非目标 hash 对照。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH09 | Smart Hints | 普通文本、软换行、OSC8、隔离 TUI/alt-screen 键鼠与 0.17 已报告 hang 风险有界真实测试；timeout 清理 owned child，不宣称修复上游；0.15/0.16 回归。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
+| SH10 | Smart Hints | 可用平台真实 UI 明暗/双语/无障碍/键盘/窄窗，无 Alacritty/未知版本/编译失败/失焦/取消时可用降级；无占位，不以预览代替 native。 | 已批准；仅评审原型与源级合同，生产原生未执行。 | Not run |
