@@ -1,6 +1,6 @@
 # 界面与设计系统
 
-版本：与 PRD v1.3 对齐 · 六页、明暗和 v1.3 新增交互已获批准。v1.3 已进入代码集成，以下为批准的目标合同及当前实现注意事项；原生全量验收尚未执行。
+版本：与 PRD v1.4 Approved 对齐（2027-01-02）。六页、明暗、双语与既有交互不变，v1.3 已合并但完整原生验收仍不足；v1.4 尚未实现。§1–8 保留既有批准合同，§9 为已批准增量。
 本设计系统描述统一的应用外壳；Alacritty 终端的用户配色不归外壳 Token 管理。
 
 ## 1. 视觉方向：克制的桌面设置工具
@@ -172,3 +172,18 @@ Default Launch 使用原生默认发现（不带 `--config-file`），启动前�
 - [v0.17.0 config man](https://alacritty.org/releases/0.17.0/config-alacritty.html)、[v0.17 CLI](https://github.com/alacritty/alacritty/blob/v0.17.0/extra/man/alacritty.1.scd)、[0.16.1 CLI](https://github.com/alacritty/alacritty/blob/v0.16.1/extra/man/alacritty.1.scd)、[0.15.1 CLI](https://github.com/alacritty/alacritty/blob/v0.15.1/extra/man/alacritty.1.scd)。
 - 配置加载及限额：[0.17.0](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/config/mod.rs)、[0.16.1](https://github.com/alacritty/alacritty/blob/v0.16.1/alacritty/src/config/mod.rs)、[0.15.1](https://github.com/alacritty/alacritty/blob/v0.15.1/alacritty/src/config/mod.rs)；[migrate](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/migrate/mod.rs)、[YAML 迁移](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/migrate/yaml.rs)、[监视器](https://github.com/alacritty/alacritty/blob/v0.17.0/alacritty/src/config/monitor.rs)、[IPC](https://github.com/alacritty/alacritty/blob/v0.17.0/extra/man/alacritty-msg.1.scd)。
 - OS 检测：[Apple](https://developer.apple.com/documentation/appkit/nsapplication/effectiveappearance)、[Microsoft](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/apply-windows-themes)、[Portal Settings](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)、[Tauri autostart](https://github.com/tauri-apps/plugins-workspace/tree/v2/plugins/autostart)。属于设计依据，须在实际实现验收时核实原生行为，不能单凭文档宣称可用。
+
+
+## 9. v1.4 增量交互和状态合同（Approved）
+
+详细行为以 [PRD §11](PRD.md#11-v14-已批准产品增量) 为准，[v1.4 评审原型](prototype/v1.4.html) 为设计态。保留 3 区域桌面布局、现有语义 tokens、应用独立 Light/Dark、默认 English 和简体中文。800×600 的窄窗不出现水平溢出，工具抽屉可折叠、可键盘操作并有焦点回归；工具建议不会替代五步可选引导或 Save 主动作。所有动作有真实来源、明确作用域和可取消状态；未实现功能不在生产露出。
+
+| 入口 / 模块 | 组件与真实状态 | 核心安全交互 |
+|---|---|---|
+| Preview · Native Lab | 轻量 Try 入口；review drawer 列精确 source/revision、实际 binary/版本/平台、视觉字段与覆盖说明；Saved/Draft/Theme trial/Auto slot/Builtin；A/B 两份冻结快照 | 用户明确确认才开独立 owned window，最多两个；状态 plan/starting/process/helper/window verified/stale/closed/fail 分层；取消无写、旧快照提示显式刷新，失败保留模型并只清理 owned process。绝不执行用户 shell/init/命令或默认外部 opener；非 OS 沙箱。 |
+| Font · Font Doctor | 四 face 紧凑诊断表；继承 family / 自动 style、实际匹配/不可用、等宽宽度、cmap/fallback/builtin/native observed 证据分层；本地固定字符及安全单码点输入 | 匹配候选只建议，经显式采用写 draft；不安装字体，不推断实际 fallback 链或用 built-in Powerline 证明字体自身支持。复用 Native Preview 固定 helper。 |
+| Themes / Colors · Theme Studio | 收藏、来源过滤、A/B 比较及 Swap，Saved/Draft/Candidate/Auto slot 及 winning source；高级 indexed 16–255 表、extras/hints/line_indicator/footer_bar；Contrast report 明确色对/比值/适用条件 | 收藏仅 app-local preference；比较/建议/导入预览不写 config；采用建议才 dirty，由全局 Save 负责；低对比仅提醒，不阻断保存。导入独立 color-only 条目，明确色域/alpha/loss/碰撞及目标；再显式采用；导出独立确认不覆盖。Auto 非活动槽不写 active 或 Root。 |
+| Terminal · Shortcut Studio | version/platform catalog：default/user/effective/suppressed、mode required/excluded、顺序多动作；聚焦捕获显示 logical/physical/OS raw 不确定；冲突解释及恢复默认 | 单独说明默认整行移除可能影响其他模式；取消/恢复仅改明确 owning writable row，无全局按键记录，复杂/外部命令/未知保留只读，不执行。 |
+| Terminal · Smart Hints | 可折叠模板列表（URL/路径/SHA/UUID）、regex/hyperlinks/post-processing/persist、safe builtin action、binding/mouse、match-preview 结果及版本提示 | 首次显式规则清楚选择保留精确平台默认 URL 行（只读）或 custom-only，不偷偷引入命令；本地限额与可取消 native-compatible matcher，区分 regex candidate、OSC8/wrap/post-processing、复制真实 payload。普通编辑不执行外部命令和用户终端内容。 |
+
+明确状态词统一为 Model / 已建模; Process started / 进程已启动; Loaded config / 已加载配置（准确只读 IPC）; Window confirmed / 窗口已核实; Observed rendering / 实际显示观察。只展示有证据的最高层级，未知/不可用/失败可解释且保留草稿。不能把 modeled / 进程存活 / handshake / IPC 当逐像素色板或真实字体证明。Compatibility 的测试合同与不同版本限制适用；本节不是新验收 ID。

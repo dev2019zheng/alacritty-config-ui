@@ -1,6 +1,6 @@
 # 项目文档索引与规范
 
-本目录是开发文档的唯一活跃入口。当前已批准基线为 v1.3；产品负责人于 2026-12-31 UTC 确认全部 PRD，活跃文档已合并原 85 项与新增 38 项。上游当前仍为已合并的 v1.2 重构；v1.3 三项新增功能已进入独立集成分支，部分本地验证已取得，完整原生验收未完成。旧版本通过 Git 历史查看；不要另存 README-old、PRD-final-final 或与当前文档冲突的设计稿。设计文件或验收截图可按任务 ID 放入 docs/assets/ 或在 PR 中引用，保留可溯源 commit 与平台说明。
+本目录是开发文档的唯一活跃入口。已批准 v1.4（2027-01-02 12:10 UTC）；上游 v1.3 已合并 `ad01ee0a50ebb9826989ad434a897306fa3d14e0`，rolling prerelease 已成功。精确 R6 head `b9d9d1cebb8f61d11f40de0fbb3b9cfeddf7853c` 常规 CI 4 jobs 及真实 Linux X11 0.17 主14/独立 strict7 范围通过；master CI 4 jobs 已成功。证据见 [R6](evidence/v1.3-r6.md)，全部 38 项 v1.3 新增完整状态仍 Not run。v1.4 68 项全部 Not run，191 项总计。设计批准不等于实现或发布批准。 旧版本通过 Git 历史查看，不另外保存冲突规范。设计产物和证据使用相对链接、可溯源 commit 与平台说明。
 
 | 文档 | 内容 | 状态更新时机 |
 |---|---|---|
@@ -9,8 +9,9 @@
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | 明暗两套应用主题、布局、组件、文案规范 | 视觉/交互方案变化时 |
 | [ACCEPTANCE.md](ACCEPTANCE.md) | 全功能验收 ID、失败分支、正式发布门槛 | 新功能、行为变化、测试矩阵变化时 |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | 阶段、任务 ID、依赖、并行/集成策略 | 任务拆解或责任/依赖变更时 |
-| [交互原型](prototype/README.md) | 六页明暗及可选引导基线 + v1.3 增量评审原型，非正式实现 | 视觉和交互评审变更时 |
-| [VERIFICATION.md](VERIFICATION.md) | 123 项完整验收状态与本轮实际证据 | 每轮集成、测试或异常复测 |
+| [交互原型](prototype/README.md) | 六页明暗及可选引导基线、v1.3 与 v1.4 增量评审原型，非正式实现 | 视觉和交互评审变更时 |
+| [VERIFICATION.md](VERIFICATION.md) | 191 项完整验收状态与本轮实际证据 | 每轮集成、测试或异常复测 |
+| [R6 精确证据](evidence/v1.3-r6.md) | 真实测试范围与净化 JSON、完整验收边界 | 实际证据补充，不篡改旧记录 |
 | [HANDOFF.md](HANDOFF.md) | 实际进度、验证证据、限制、下一步 | 每阶段/PR、暂停或更换执行者时 |
 
 ## 文档规则

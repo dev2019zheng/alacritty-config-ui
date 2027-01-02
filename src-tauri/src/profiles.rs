@@ -155,8 +155,13 @@ fn registry(path: &Path) -> Result<Manifest> {
             "unsafe Profile manifest path"
         );
     }
-    let data = match fs::read(path) {
-        Ok(data) => data,
+    let data = match crate::config_graph::open_regular_read(path) {
+        Ok(file) => {
+            use std::io::Read;
+            let mut bytes = Vec::new();
+            file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+            bytes
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Manifest::default()),
         Err(e) => return Err(e.into()),
     };
@@ -439,7 +444,7 @@ fn open_graph(p: &Profile, m: &Manifest, state: &AppState) -> Result<Option<Conf
             .into_iter()
             .filter(|e| e.source.is_preset())
             .map(|e| e.path),
-    );
+    )?;
     if let Some(e) = m
         .profiles
         .iter()
@@ -855,7 +860,7 @@ fn read_graph(root: &Path) -> Result<SourceGraph> {
             meta.is_file() && meta.len() <= MAX_FILE,
             "invalid or oversized config"
         );
-        let raw = fs::read_to_string(&root)?;
+        let (raw, _) = crate::preview_source::read_snapshot_file(&root, MAX_FILE)?;
         if !out.contains_key(&root) {
             *total += raw.len();
             ensure!(*total <= MAX_TOTAL, "configuration graph too large");
@@ -1693,6 +1698,16 @@ pub(crate) fn binding_for_path(app: &AppHandle, path: &Path) -> Result<Option<Pr
     }
     Ok(None)
 }
+/// A virtual profile must still be native Default and no actual native
+/// configuration may have appeared since selection (including invalid/YAML).
+pub(crate) fn verify_builtin_preview(binding: &ProfileBinding) -> Result<()> {
+    ensure!(
+        binding.profile_id == DEFAULT_ID && binding.root_path.is_none() && discover().is_none(),
+        "Default discovery changed; reselect before previewing"
+    );
+    Ok(())
+}
+
 pub(crate) fn verify_binding(binding: &ProfileBinding, graph: &ConfigGraph) -> Result<()> {
     ensure!(
         binding.root_path.as_ref() == Some(&graph.root_path),

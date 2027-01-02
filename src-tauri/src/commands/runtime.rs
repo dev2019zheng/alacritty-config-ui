@@ -191,7 +191,7 @@ fn executable_candidates() -> Vec<PathBuf> {
     candidates
 }
 
-fn resolve_executable(explicit: Option<&str>) -> Result<PathBuf, String> {
+pub(crate) fn resolve_executable(explicit: Option<&str>) -> Result<PathBuf, String> {
     let path = if let Some(path) = explicit.filter(|s| !s.is_empty()) {
         let path = PathBuf::from(path);
         #[cfg(target_os = "macos")]

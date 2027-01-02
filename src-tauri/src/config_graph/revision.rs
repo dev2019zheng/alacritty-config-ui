@@ -27,6 +27,25 @@ impl RootIdentity {
     }
 }
 
+/// Identity of the opened file itself, not merely its current pathname.
+#[cfg(unix)]
+pub(crate) fn open_file_identity(file: &fs::File) -> Result<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "preview source is not a regular file");
+    Ok(format!("{}:{}", meta.dev(), meta.ino()))
+}
+
+#[cfg(windows)]
+pub(crate) fn open_file_identity(file: &fs::File) -> Result<String> {
+    Ok(windows_file_id(file)?.0)
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn open_file_identity(_file: &fs::File) -> Result<String> {
+    anyhow::bail!("file identity unavailable")
+}
+
 /// Returns the identity and link count of an existing regular file. Unsupported
 /// identity queries fail closed: callers must not manage arbitrary aliases.
 #[cfg(unix)]
@@ -38,11 +57,14 @@ fn file_id(path: &Path) -> Result<(String, u64)> {
 }
 #[cfg(windows)]
 fn file_id(path: &Path) -> Result<(String, u64)> {
+    windows_file_id(&super::open_regular_read(path)?)
+}
+#[cfg(windows)]
+fn windows_file_id(file: &fs::File) -> Result<(String, u64)> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
     };
-    let file = fs::File::open(path)?;
     ensure!(
         file.metadata()?.is_file(),
         "configuration target is not a regular file"
@@ -209,6 +231,57 @@ impl ConfigGraph {
             .iter()
             .all(|r| r.status == ImportStatus::Loaded)
     }
+    /// Freeze the actual import-first merged raw values, before editor defaults
+    /// are inserted into absent font styles or other optional fields. Native
+    /// callers must apply a narrow visual allowlist; never send this to the UI.
+    /// This does not modify the graph or any source file.
+    pub(crate) fn preview_raw_effective(
+        &self,
+        expected: &GraphRevision,
+        saved: bool,
+    ) -> Result<toml::Value> {
+        self.verify_revision(expected)?;
+        if saved {
+            ensure!(
+                self.root_identity.file_identity.is_some()
+                    && self
+                        .originals
+                        .get(&self.root_path)
+                        .is_some_and(Option::is_some),
+                "saved configuration does not exist"
+            );
+        }
+        let staged = if saved {
+            Documents::new()
+        } else {
+            save::patch_draft(self)?
+        };
+        let loaded = collect(&self.root_path, &staged, self.originals.clone())?;
+        ensure!(
+            loaded
+                .references
+                .iter()
+                .all(|r| r.status == ImportStatus::Loaded),
+            "preview source has incomplete imports; inspect configuration"
+        );
+        // Reject newly discovered paths/aliases: the reviewed revision must
+        // account for every source, not just the already-visible model.
+        for path in &loaded.order {
+            ensure!(
+                self.originals.contains_key(path) && self.identities.contains_key(path),
+                "preview source changed; refresh configuration"
+            );
+        }
+        for (requested, canonical) in &loaded.aliases {
+            ensure!(
+                self.aliases.get(requested) == Some(canonical),
+                "preview import alias changed; refresh configuration"
+            );
+        }
+        self.verify_revision(expected)?;
+        Ok(loaded.raw_effective)
+    }
+
     pub fn snapshot(&self) -> Result<GraphSnapshot> {
         let staged = save::patch_draft(self)?;
         let loaded = collect(&self.root_path, &staged, self.originals.clone())?;

@@ -1,0 +1,75 @@
+.p0-preview-entry{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:8px 0 12px}
+.p0-preview-entry .muted{font-size:12px}
+.p0-dialog{width:min(720px,calc(100vw - 32px));max-width:100%;box-sizing:border-box;padding:20px}
+.p0-dialog h2{margin:0}
+.p0-dialog h3,.fd-section h3{font-size:14px;margin:8px 0}
+.p0-dialog h4,.fd-section h4{font-size:12px;font-weight:600;margin:12px 0 5px}
+.p0-title,.p0-row,.p0-actions,.fd-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.p0-title>div,.p0-row>strong{min-width:0;overflow-wrap:anywhere}
+.p0-title>div{flex:1}
+.p0-actions{justify-content:flex-start;margin:10px 0}
+.p0-actions button,.p0-dialog button,.fd-section button{max-width:100%;white-space:normal}
+.p0-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.p0-form>label{display:grid;gap:5px;font-size:12px;color:var(--secondary);min-width:0}
+.p0-form select,.p0-form input{min-width:0;width:100%;margin:0!important}
+.p0-form>.notice,.p0-form>.error,.p0-form>.actions{grid-column:1/-1}
+.p0-card{border:1px solid var(--line);border-radius:9px;padding:12px;min-width:0;margin:9px 0}
+.p0-card p,.p0-card code,.p0-facts dd,.p0-facts dt{overflow-wrap:anywhere;max-width:100%}
+.p0-card pre{max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.p0-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.p0-review,.p0-sessions{border-top:1px solid var(--line);padding-top:10px;margin-top:12px}
+.p0-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;margin:10px 0}
+.p0-facts div{min-width:0}
+.p0-facts dt{font-size:11px;color:var(--secondary)}
+.p0-facts dd{margin:2px 0;font-size:12px;font-weight:600}
+.p0-pill{font-size:11px;border:1px solid var(--line);color:var(--secondary);border-radius:12px;padding:3px 8px;white-space:normal}
+.p0-pill.good{color:var(--success)}
+.p0-pill.warn{color:var(--warn)}
+.p0-warnings{padding-inline-start:20px;font-size:12px;color:var(--secondary);overflow-wrap:anywhere}
+.p0-warnings li{margin:4px 0}
+.p0-session-title{font-size:12px;overflow-wrap:anywhere}
+.fd-section{min-width:0;max-width:100%}
+.fd-fold>summary,.fd-face>summary{cursor:pointer;list-style:none}
+.fd-fold>summary::marker,.fd-face>summary::marker{content:""}
+.fd-fold>summary::-webkit-details-marker,.fd-face>summary::-webkit-details-marker{display:none}
+.fd-fold>summary::after,.fd-face>summary::after{content:"▾";color:var(--secondary);font-size:12px}
+.fd-fold:not([open])>summary::after,.fd-face:not([open])>summary::after{content:"›"}
+.fd-fold>summary:focus-visible,.fd-face>summary:focus-visible{outline:2px solid var(--ring);outline-offset:4px;border-radius:3px}
+.fd-header{justify-content:flex-start;flex-wrap:nowrap}
+.fd-header>div{flex:1;min-width:0}
+.fd-header h2{display:flex;align-items:center;gap:7px}
+.fd-header p{margin:3px 0}
+.fd-content{margin-block-start:12px}
+.fd-summary{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.fd-face{min-width:0;border-bottom:1px solid var(--line)}
+.fd-face>summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;padding:10px 2px;gap:7px}
+.fd-face>summary>div{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.fd-face>summary>div>span,.fd-count{font-size:11px}
+.fd-face-body{padding:2px 8px 12px;max-width:100%;min-width:0}
+.fd-face-body p{overflow-wrap:anywhere;margin:6px 0}
+.fd-coverage{list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));padding:0;margin:8px 0;gap:6px}
+.fd-glyph{border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;gap:4px;padding:8px;min-width:0;overflow-wrap:anywhere;align-items:start}
+.fd-glyph-display{font-size:20px;font-family:monospace;line-height:1.1}
+.fd-candidate{border-top:1px solid var(--line);padding:8px 0}
+.fd-advances{justify-content:flex-start}
+.fd-advances code{font-size:11px;white-space:normal}
+@media(max-width:680px){
+ .p0-dialog{padding:14px}
+ .p0-compare,.p0-form{grid-template-columns:minmax(0,1fr)}
+ .fd-face>summary{grid-template-columns:minmax(0,1fr) minmax(0,.65fr) auto}
+ .fd-face>summary .fd-count{grid-column:1/3;grid-row:2}
+ .fd-face>summary::after{grid-column:3;grid-row:1}
+}
+@media(max-width:430px){.p0-facts,.fd-coverage{grid-template-columns:minmax(0,1fr)}}
+
+/* The native WebKit smoke proved long frozen plans could clip the physical
+   review buttons. Keep the complete review scrollable, with the explicit
+   consent and existing cancel/start controls in an independent footer. */
+.npl-dialog[open]{display:flex;flex-direction:column;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:hidden;padding:0}
+.npl-dialog>.p0-title{flex:0 0 auto;padding:20px 20px 12px;border-bottom:1px solid var(--line)}
+.npl-scroll-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 12px}
+.npl-scroll-body:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.npl-review-footer{flex:0 0 auto;padding:8px 20px 16px;border-top:1px solid var(--line);background:var(--raised)}
+.npl-review-footer p{margin:4px 0;font-size:12px}
+.npl-review-footer .actions{margin-top:8px}
+@media(max-width:680px){.npl-dialog>.p0-title{padding:14px 14px 8px}.npl-scroll-body{padding:0 14px 8px}.npl-review-footer{padding:6px 14px 12px}}

@@ -10,3 +10,6 @@ pub mod dto;
 pub mod state;
 #[path = "../../../src-tauri/src/theme_catalog/mod.rs"]
 pub mod theme_catalog;
+
+#[path = "../../../src-tauri/src/preview_source.rs"]
+pub mod preview_source;
