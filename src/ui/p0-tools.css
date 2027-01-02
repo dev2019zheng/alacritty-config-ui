@@ -61,3 +61,15 @@
  .fd-face>summary::after{grid-column:3;grid-row:1}
 }
 @media(max-width:430px){.p0-facts,.fd-coverage{grid-template-columns:minmax(0,1fr)}}
+
+/* The native WebKit smoke proved long frozen plans could clip the physical
+   review buttons. Keep the complete review scrollable, with the explicit
+   consent and existing cancel/start controls in an independent footer. */
+.npl-dialog[open]{display:flex;flex-direction:column;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:hidden;padding:0}
+.npl-dialog>.p0-title{flex:0 0 auto;padding:20px 20px 12px;border-bottom:1px solid var(--line)}
+.npl-scroll-body{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px 12px}
+.npl-scroll-body:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.npl-review-footer{flex:0 0 auto;padding:8px 20px 16px;border-top:1px solid var(--line);background:var(--raised)}
+.npl-review-footer p{margin:4px 0;font-size:12px}
+.npl-review-footer .actions{margin-top:8px}
+@media(max-width:680px){.npl-dialog>.p0-title{padding:14px 14px 8px}.npl-scroll-body{padding:0 14px 8px}.npl-review-footer{padding:6px 14px 12px}}

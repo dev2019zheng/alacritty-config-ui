@@ -111,7 +111,8 @@ function Harness(){
   return stageMode==="preview"?React.createElement(NativePreviewLab,{opening,onClose:()=>{},sources:access,runtime:{version:"0.17.0",executable:"/safe/alacritty"},t,onDoctor:()=>{}}):
     React.createElement(FontDoctor,{sources:access,t,openNative:()=>{},stageExternal:state().stageExternal,reveal:1});
 }
-const node=()=>({open:false,showModal(){this.open=true},close(){this.open=false},scrollIntoView(){}});
+let reviewBodyFocus=0;
+const node=element=>({open:false,showModal(){this.open=true},close(){this.open=false},scrollIntoView(){},focus(){if(element.props.className==="npl-scroll-body")reviewBodyFocus++}});
 const find=(id)=>app.root.findByProps({"data-testid":id});
 const all=(id)=>app.root.findAllByProps({"data-testid":id});
 const click=async(id)=>{await act(async()=>{await find(id).props.onClick()})};
@@ -149,6 +150,9 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   assert.equal(writes,0);
   choose("npl-source","ab");await click("npl-prepare");
   assert.equal(all("npl-plan").length,2);assert.equal(calls.filter(c=>c.name==="native_preview_start").length,0);
+  assert(reviewBodyFocus>0,"frozen review details receive accessible focus");
+  assert.equal(find("npl-cancel-plan").parent.parent.type,"footer","cancel is outside the scrollable review content");
+  assert.equal(find("npl-confirm").parent.parent.type,"footer","explicit start is outside the scrollable review content");
   assert.equal(calls.filter(c=>c.name==="native_preview_prepare").length,2);
   await click("npl-confirm");await waitFor(()=>all("npl-session").length===2);
   assert.equal(all("npl-session").filter(x=>x.props["data-phase"]==="helperReady").length,2);

@@ -76,6 +76,7 @@ export function NativePreviewLab({opening,onClose,sources,runtime,t,onDoctor}:{o
   const [operation,setOperation]=useState<"preparing"|"cancelling"|"starting"|"closing"|"observing"|null>(null);
   const [error,setError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null);
   const dialog=useRef<HTMLDialogElement>(null),opener=useRef<HTMLElement|null>(null);
+  const reviewBody=useRef<HTMLDivElement>(null);
   const mounted=useRef(true),serial=useRef(0),statusSerial=useRef(0),busyRef=useRef(false);
   const reviewRef=useRef<Reviewed[]>([]);reviewRef.current=review;
   const sourceRef=useRef(sources);sourceRef.current=sources;
@@ -118,6 +119,11 @@ export function NativePreviewLab({opening,onClose,sources,runtime,t,onDoctor}:{o
     if(!el.open)el.showModal();
     return ()=>{if(el.open)el.close();opener.current?.isConnected&&opener.current.focus();};
   },[opened]);
+  useEffect(()=>{
+    if(!opened||!reviewBody.current)return;
+    reviewBody.current.scrollTop=0;
+    if(review.length)reviewBody.current.focus({preventScroll:true});
+  },[opened,review.length]);
   useEffect(()=>{
     if(!isTauriRuntime||!opened&&!sessions.some(previewIsLive))return;
     let polling=false;
@@ -231,11 +237,12 @@ export function NativePreviewLab({opening,onClose,sources,runtime,t,onDoctor}:{o
     try{await observeNativePreview(sessionId);await refreshStatus();}
     catch(e){setError(nativeError(e,t));}finally{busyRef.current=false;setOperation(null);}
   }
-  return <dialog ref={dialog} className="p0-dialog" aria-labelledby="native-preview-title" onCancel={e=>{e.preventDefault();void closeDialog();}}>
+  return <dialog ref={dialog} className="p0-dialog npl-dialog" aria-labelledby="native-preview-title" onCancel={e=>{e.preventDefault();void closeDialog();}}>
     <div className="p0-title">
       <div><h2 id="native-preview-title">{t("Native Preview Lab","原生试览实验室")}</h2><p className="muted">{t("Try a frozen configuration without saving it.","无需保存即可试用冻结配置。")}</p></div>
       <button type="button" data-testid="npl-close-dialog" aria-label={t("Close preview lab","关闭试览实验室")} onClick={()=>void closeDialog()} disabled={operation==="starting"||operation==="closing"||operation==="observing"}><X size={16}/></button>
     </div>
+    <div ref={reviewBody} className="npl-scroll-body" role="region" aria-label={t("Preview details","试览详情")} tabIndex={0}>
     <p className="notice">{t("Independent Alacritty windows use a bounded visual configuration and a bundled sample, not your shell or existing terminal. This is not an OS sandbox; no source configuration is saved.","独立 Alacritty 窗口使用受限视觉配置与随包样本，而非你的 Shell 或已有终端。这不是操作系统沙箱；不会保存源配置。")}</p>
     <div className="p0-row"><span className="muted">{t("Detected runtime","已探测原生程序")}</span><strong>{runtime?.version??t("Not detected","未探测")}</strong></div>
     {blocked&&<p className="notice" role="status">{blocked} <button className="outline" type="button" onClick={()=>{void closeDialog().then(onDoctor)}} disabled={!!operation}>{t("Config Doctor","配置医生")}</button></p>}
@@ -275,10 +282,6 @@ export function NativePreviewLab({opening,onClose,sources,runtime,t,onDoctor}:{o
           <ul className="p0-warnings">{r.plan.forced.map((warning,i)=><li key={i}>{protectionLabel(warning,t)}</li>)}</ul>
         </article>)}
       </div>
-      {staleReview&&<p className="notice error" role="status">{t("The plan is stale or expired. Cancel it and prepare again.","计划已过期，请取消并重新准备。")}</p>}
-      <p>{t("I understand these independent windows use temporary visual files. Native text selection may still affect the platform PRIMARY selection. Save remains separate.","我知悉独立窗口使用临时视觉文件。原生文字选择仍可能影响平台 PRIMARY 选区。保存仍为独立操作。")}</p>
-      <div className="actions"><button type="button" data-testid="npl-cancel-plan" disabled={!!operation} onClick={()=>void cancelReview()}>{t("Cancel plan","取消计划")}</button>
-        <button type="button" className="primary" data-testid="npl-confirm" disabled={!!operation||staleReview||!!blocked} onClick={()=>void launch()}>{operation==="starting"?t("Starting…","启动中…"):review.length>1?t("Start both previews","启动双试览"):t("Start preview","启动试览")}</button></div>
     </section>}
     {error&&<p role="alert" className="notice error" data-testid="npl-error">{error}</p>}
     {notice&&<p className="notice" role="status">{notice}</p>}
@@ -307,5 +310,12 @@ export function NativePreviewLab({opening,onClose,sources,runtime,t,onDoctor}:{o
       })}
     </section>
     <p className="muted">{t("At most two owned previews; five-minute sessions. A hidden editor dialog does not mean the windows are closed. The app cleans up its own previews on exit only.","最多两个自有试览；会话最长五分钟。关闭编辑器对话框并不关闭窗口。应用退出时仅清理自己的试览。")}</p>
+    </div>
+    {!!review.length&&<footer className="npl-review-footer">
+      {staleReview&&<p className="notice error" role="status">{t("The plan is stale or expired. Cancel it and prepare again.","计划已过期，请取消并重新准备。")}</p>}
+      <p>{t("I understand these independent windows use temporary visual files. Native text selection may still affect the platform PRIMARY selection. Save remains separate.","我知悉独立窗口使用临时视觉文件。原生文字选择仍可能影响平台 PRIMARY 选区。保存仍为独立操作。")}</p>
+      <div className="actions"><button type="button" data-testid="npl-cancel-plan" disabled={!!operation} onClick={()=>void cancelReview()}>{t("Cancel plan","取消计划")}</button>
+        <button type="button" className="primary" data-testid="npl-confirm" disabled={!!operation||staleReview||!!blocked} onClick={()=>void launch()}>{operation==="starting"?t("Starting…","启动中…"):review.length>1?t("Start both previews","启动双试览"):t("Start preview","启动试览")}</button></div>
+    </footer>}
   </dialog>
 }
