@@ -1,6 +1,6 @@
-# PRD v1.3 · 可交互原型与评审记录
+# 交互原型与评审记录（v1.4 Approved）
 
-直接在浏览器打开 [v1.3.html](v1.3.html) 评审三项新增交互；未变化页面延续 [index.html](index.html) 六页基线原型。均无需安装依赖、启动服务器或连接互联网。
+当前打开 [v1.4.html](v1.4.html)（2027-01-02 已批准四组设计、尚未实施），历史设计为 [v1.3.html](v1.3.html) 与 [index.html](index.html)。原型无需安装依赖、联网或 native 配置访问，不能替代真实验收。
 
 ## 已批准六页基线（v1.2）
 
@@ -36,3 +36,15 @@ Driver.js 来自正式 npm 1.14.0 版本，未修改上游 JS/CSS；详见 [依�
 - 视觉截图确认暗色 Doctor、明色 Auto 与 Profiles。独立本机 Playwright 测试脚本已提供，但该环境 /usr/bin/chromium 包仅 wrapper、实际二进制缺失，所以脚本整套（含移动宽度及 console 检查）未在本机跑通。真实浏览器检查不等于 38 项生产验收，所有新 ID 仍 Not run。
 
 可在开发机安装 Playwright 和 Chromium 后执行 `CHROMIUM_BIN=/path/to/chromium node docs/prototype/v1.3-smoke-test.cjs`。不修改生产依赖；该测试仅浏览器样例。
+
+
+## v1.4 新增评审（Approved，2027-01-02 UTC）
+
+评审交互示例与批准版 [PRD](../PRD.md)、[验收矩阵](../ACCEPTANCE.md) 同步；原型只使用受控样例，保留六页、Light/Dark 与 EN/ZH，不直接访问 Alacritty、文件、剪贴板或系统进程。默认保留五步低压力引导。
+
+- P0：Native Preview Lab 的 Saved/Draft/Trial 与 Auto slot A/B、最多两个示意窗口、冻结来源/旧快照/显式关闭；Font Doctor 四 face 与单字符 local sample，拒绝 C0/C1/ESC/bidi/无效 scalar，展示 astral U+1F600；仅样例，不声称实际 cmap 或 native 渲染。
+- P1：Theme Studio 收藏不 dirty、交换/对比、明确采用、index255、独立导入与损失确认，完整 replacement 清除旧额外字段；Shortcut Studio focused capture 和 mode/默认映射/有效动作示意，仅修改草稿。
+- P2：Smart Hints 固定/粘贴本地样例的 match-preview、拒绝无效/不安全规则、仅 draft Save；浏览器 demo 不表示 native regex、clipboard 或 OSC8 保真。
+- 设计阶段实测 Chromium 核心 6 组：上述交互及双主题/双语/800×600 无横向溢出、无未捕获错误；高级规则与完整索引/符号字段以 PRD 为准。生产原生功能与 68 新 ID 全部 Not run。
+
+版本记录：评审来源 HTML SHA256 `3e4bc507f3fa2ec179158a95f2a4748e7d51ed50a4437685c4fda5fd2d475cb2`；仓库版仅将评审标题与 banner Draft/草案改为 Approved/已批准、PRD 链接改为仓库相对路径，保持全部示例交互与限制；文件 SHA256 `76235c087f16f0668b810928471e231ed7ecba353e8e5fc1014e3bfa0ff886c4`。后续 commit 的实际复测另记录于验证文档。

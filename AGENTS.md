@@ -3,12 +3,12 @@
 ## Start here
 
 - Read [README.md](README.md), [docs/README.md](docs/README.md), and [docs/HANDOFF.md](docs/HANDOFF.md).
-- The UI redesign scope is [docs/PRD.md](docs/PRD.md). Do not claim planned functionality is current; after the maintainer approves scope, complete revised design review before implementing. Follow [design system](docs/DESIGN_SYSTEM.md), [acceptance matrix](docs/ACCEPTANCE.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md).
-- Check current git branch, status, and upstream commit. Preserve unrelated work. Use scoped feature branches or worktrees for parallel tasks; coordinate shared files, DTOs and tokens before editing. Direct pushes/merges/releases are only performed with the maintainer's authorization.
+- The approved v1.4 scope and existing product requirements are [docs/PRD.md](docs/PRD.md). Do not claim planned functionality is current; the v1.4 design was approved on 2027-01-02; submit the independent docs PR before scoped implementation. Further scope changes require approval. Follow [design system](docs/DESIGN_SYSTEM.md), [acceptance matrix](docs/ACCEPTANCE.md) and [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+- Check current git branch, status, and upstream commit. Preserve unrelated work. Use scoped feature branches or worktrees for parallel tasks; coordinate shared files, DTOs and tokens before editing. Publish only topic branches via the authorized fork; never base a new branch on stale fork master, use fetched upstream. Direct pushes/merges/releases are only performed with the maintainer's authorization. Opening a docs-only PR does not publish; any master merge automatically triggers the rolling build.
 
 ## Product and data invariants
 
-- Keep Root/Base/Theme ownership and preserve unknown TOML entries, comments and additional import order; never flatten or silently move user data. Do not write real user configs during testing. Use temporary fixtures and actual round-trip tests.
+- Keep Root/Base/Theme ownership and preserve unknown TOML entries, comments and additional import order; never flatten or silently move user data. Do not write real user configs during testing. Native Preview Lab uses a fresh visual allowlist, pinned absolute fixed helper in final structured CLI args, neutralized stock launch actions, managed identity, no user shell/commands/imports or write IPC; app-level containment is not an OS sandbox. Separate on-disk/loaded IPC/observed screen evidence. Use temporary fixtures and actual round-trip tests.
 - Keep `vendor/alacritty-theme` as a Git submodule. Do not flatten it. Bundled theme discovery must retain runtime resource / adjacent executable / macOS bundle paths and local development fallback.
 - Keep dual licensing (Apache-2.0 OR MIT) and both root license files; ensure every portable/package distribution includes the expected theme assets and licenses.
 - Do not treat legacy egui source as the active app. Native Tauri commands are authoritative for actual file I/O; browser mock is development only and must not masquerade as production success.
