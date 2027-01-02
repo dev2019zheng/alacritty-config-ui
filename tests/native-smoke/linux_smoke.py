@@ -143,13 +143,23 @@ class WebDriver:
             "const label = status?.querySelector('span');"
             "const save = document.querySelector('[data-guide=save]');"
             "const reload = document.querySelector('button[title=\"Reload configuration\"]');"
-            "const error = document.querySelector('.notice.error[role=alert]');"
+            # A mounted but closed native dialog may retain a local error
+            # from an intentionally rejected review. It is not an active
+            # editor error. Still report every active notice, including open
+            # dialogs and page-wide notices, and preserve closed diagnostics.
+            "const errors = [...document.querySelectorAll('.notice.error[role=alert]')];"
+            "const activeErrors = errors.filter(e => !e.closest('dialog:not([open])'));"
+            "const error = activeErrors[0];"
+            "const rootPath = document.querySelector('.filepath')?.title ?? null;"
             "const tile = [...document.querySelectorAll('button.tile')].find(t => t.title === arguments[0]);"
             "return {label: label?.textContent.trim() ?? null,"
             " labelTextContent: label?.textContent ?? null, labelInnerText: label?.innerText ?? null,"
             " statusTextContent: status?.textContent ?? null, statusInnerText: status?.innerText ?? null,"
             " saveDisabled: save ? save.disabled : null, reloadDisabled: reload ? reload.disabled : null,"
             " dialogOpen: !!document.querySelector('dialog[open]'), error: error?.textContent.trim() ?? null,"
+            " activeErrors: activeErrors.map(e=>e.textContent.trim()),"
+            " closedDialogErrors: errors.filter(e=>e.closest('dialog:not([open])')).map(e=>e.textContent.trim()),"
+            " rootPath,"
             " currentTheme: !!tile?.querySelector('.current'),"
             " viewport: {width: window.innerWidth, height: window.innerHeight, dpr: window.devicePixelRatio}};",
             current_theme,

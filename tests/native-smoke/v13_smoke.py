@@ -105,12 +105,18 @@ def current_path(wd):
 
 
 def wait_clean(wd, path=None):
+    state = None
     def ready():
+        nonlocal state
         state = wd.editor_state()
         return (state['saveDisabled'] is True and not state['dialogOpen']
-                and not state['error'] and state['reloadDisabled'] is False
-                and (path is None or (state['label'] == 'Saved' and current_path(wd) == str(path))))
-    wait_for(f'clean workspace {path}', ready)
+                and not state['error'] and not state['activeErrors']
+                and state['reloadDisabled'] is False
+                and (path is None or (state['label'] == 'Saved' and state['rootPath'] == str(path))))
+    try:
+        wait_for(f'clean workspace {path}', ready)
+    except TimeoutError as exc:
+        raise TimeoutError(f"{exc}; last actual DOM state={json.dumps(state, ensure_ascii=False)}") from exc
 
 
 def assert_visible_profile(wd, name):

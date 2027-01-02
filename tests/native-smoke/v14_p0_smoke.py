@@ -895,13 +895,16 @@ def test_npl(wd, app_process, executable, env, root, paths, temp, markers, owned
     # Restore only the fixture intentionally changed by the test. Metadata
     # changes from external input are deliberate and tracked into the new base.
     root.write_bytes(root_before)
+    restored = tracked_state(paths)
     if visible(wd, testid("npl-close-dialog")):
         click(wd, testid("npl-close-dialog"))
     click(wd, 'button[title="Reload configuration"]')
     from v13_smoke import click_text
     click_text(wd, "Discard", dialog=True)
     wait_clean(wd, root)
-    check(all(not marker.exists() for marker in markers), "Unexpected user command/opener")
+    source_unchanged(paths, restored, wd, False, markers)
+    evidence["staleRecoveryReloadedSameRootWithoutWrites"] = True
+    print("PASS actual Reload/Discard restored clean same-root editor after stale review; no source writes", flush=True)
     return tracked_state(paths)
 
 

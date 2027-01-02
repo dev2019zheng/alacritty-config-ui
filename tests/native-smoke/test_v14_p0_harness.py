@@ -6,10 +6,11 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 from linux_smoke import WebDriver
+from v13_smoke import wait_clean
 
 from v14_p0_smoke import component, is_descendant, process_stat, rgb_tuple, samples_matching, verify_private_preview_search
 
@@ -94,6 +95,26 @@ class FixtureHelpers(unittest.TestCase):
         wd.opener.open.return_value = io.BytesIO(b'{"unexpected":true}')
         with self.assertRaisesRegex(RuntimeError, "missing response value"):
             wd.editor_state()
+
+    def test_clean_workspace_requires_actual_path_and_no_active_errors(self):
+        wd = MagicMock()
+        state = {"saveDisabled": True, "dialogOpen": False, "error": None,
+                 "activeErrors": [], "closedDialogErrors": ["Previously rejected stale review"],
+                 "reloadDisabled": False, "label": "Saved", "rootPath": "/fixture/root.toml"}
+
+        def single_poll(_description, condition):
+            if not condition():
+                raise TimeoutError("fixture state not clean")
+        with patch("v13_smoke.wait_for", side_effect=single_poll):
+            wd.editor_state.return_value = state
+            wait_clean(wd, Path("/fixture/root.toml"))
+            for bad in ({"rootPath": "/fixture/wrong.toml"}, {"saveDisabled": False},
+                        {"reloadDisabled": True}, {"dialogOpen": True}, {"label": "Unsaved"},
+                        {"error": "Global error", "activeErrors": ["Global error"]},
+                        {"error": None, "activeErrors": ["Active error"]}):
+                wd.editor_state.return_value = {**state, **bad}
+                with self.assertRaisesRegex(TimeoutError, "last actual DOM state"):
+                    wait_clean(wd, Path("/fixture/root.toml"))
 
     def test_proc_identity_own_parent_chain_read_only(self):
         info = process_stat(os.getpid())
