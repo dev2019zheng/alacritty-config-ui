@@ -74,10 +74,14 @@ class WebDriver:
                 f"WebDriver {method} {path}: HTTP {exc.code}: "
                 f"{exc.read().decode(errors='replace')[:2000]}"
             ) from exc
-        value = result.get("value")
-        if isinstance(value, dict) and value.get("error"):
-            raise RuntimeError(f"WebDriver {method} {path}: {value}")
-        return value
+        # W3C WebDriver reports command errors with HTTP 4xx/5xx (handled
+        # above). A successful execute/sync result may itself contain a
+        # user-visible "error" field: it is observation data, not a protocol
+        # error. Keep the entire successful result so callers can wait for
+        # the actual UI error to clear or assert its expected contents.
+        if not isinstance(result, dict) or "value" not in result:
+            raise RuntimeError(f"WebDriver {method} {path}: missing response value")
+        return result["value"]
 
     def start(self, app: Path):
         value = self.request("POST", "/session", {

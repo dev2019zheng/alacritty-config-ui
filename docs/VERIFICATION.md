@@ -31,6 +31,12 @@
 - R3 仅调整验收脚本：实际启动的 PATH 必须等于规范绝对私有目录，目录所有权/0700/身份、资源白名单、常规文件/单链接/唯一可执行 helper、父子环境、临时目录及原生 child window ID 均严格核验；注入无害 PATH/环境哨兵，保留现有实际物理交互、独立安全 CLI 参数、文件状态与像素断言。与固定审阅 footer 同步过期拒绝提示选择器。原始测试失败时优先通过真实应用 Close 处理经 PID/父子/路径/nonce 核验的会话；必要时仅对精确 owned PIDFD 后备终止，不删除残留目录来掩盖失败。失败仍非 Pass，正常清理原断言不放宽。
 - 本地 Python 4 个 harness 单测（新增私有 PATH 正例、额外可执行文件、符号/硬链接及异常执行位拒绝）、语法/CLI 及 diff 校验通过；真实 P0 远端重新运行待验。P0 26 项、v1.4 新增 68 项完整状态仍 Not run，191 项总数不变。PR #6 保持 Draft。
 
+### P0 R4：真实 A/B 像素与过期拒绝后的 WebDriver 观察修复（2027-01-02 UTC）
+
+- R3 精确 head `bdaab12ba7a73c291391310c2d72c7cd6f0e63fc` [常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53304340823) 与 [既有真实 Linux R6](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53304340820) 均 success。独立 [P0 X11](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53304340814/job/165077044185) 首次实际通过 owned A/B Alacritty 窗口与不同 Saved/Draft 背景像素区分、两会话容量、源文件不变；独立的真实 malformed-config loader 仍启动固定 helper（独立对照，非生产注入）、外部 draft 编辑后冻结的旧窗口像素和配置保持、精确 owned 清理；实际外部 Root 改动后过期确认拒绝、无启动或源文件写入。R3 隔离 PATH/父子环境/辅助程序和真实点击严格断言均已到达并通过。随后 line 903 恢复 fixture 并实际点击 Reload/Discard 后，读取真实 UI 的暂时 `error` 字段被共用 WebDriver 客户端误当协议错误，提前结束；FD 尚未开始，整套仍 failure。
+- 已核验 [原始失败 artifact](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53304340814/artifacts/18467399310) SHA256 `2902c72d9642cfd42cd631e2a39721366733b33aaef7bc8a7275a12228981a43`；6 个文件，含明确的失败清理完成记录，无 cleanup-error/result.json。没有把失败 archive 当作完整通过。
+- R4 仅调整 WebDriver 协议解析：HTTP 4xx/5xx 仍抛出真实协议错误，成功响应必须有 value（包括合法 null），成功的 DOM 观察值可如实包含页面 error 字段。原有 wait_clean 仍要求无错误、无弹窗、Save 禁用、Reload 可用、Saved 与精确原路径；不模拟或绕过真实输入。新增两项测试核验 2xx UI error 数据、合法 null、真实 HTTP400 及非规范 envelope。6 个 Python harness 单测、语法/CLI 与 diff 检查通过；当前 head 仍需真实重新运行，P0 26 项和 v1.4 新增 68 项完整状态均 Not run，191 总数不变。PR #6 保持 Draft。
+
 ## v1.3 R6 最新真实结果（精确 head）
 
 - [R6 证据说明](evidence/v1.3-r6.md)、[净化 JSON](evidence/v1.3-r6-native-evidence.json) 保存四个常规 CI jobs 通过、真实 Linux X11 主14与严格独立7范围 success/cleanup。

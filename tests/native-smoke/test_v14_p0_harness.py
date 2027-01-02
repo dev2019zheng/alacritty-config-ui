@@ -1,9 +1,15 @@
 """Fast standard-library checks of v1.4 fixture evidence helpers (not GUI)."""
 from collections import Counter
+import io
+import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import MagicMock
+from urllib.error import HTTPError
+
+from linux_smoke import WebDriver
 
 from v14_p0_smoke import component, is_descendant, process_stat, rgb_tuple, samples_matching, verify_private_preview_search
 
@@ -64,6 +70,30 @@ class FixtureHelpers(unittest.TestCase):
             (folder / "ready").touch(mode=0o700)
             with self.assertRaisesRegex(AssertionError, "Unexpected executable"):
                 verify_private_preview_search(folder, root, initial, 42)
+
+    def test_webdriver_successful_dom_error_field_is_not_protocol_error(self):
+        wd = WebDriver(1234)
+        wd.session_id = "fixture"
+        value = {"label": "Unsaved", "error": "Preview source changed", "reloadDisabled": True}
+        wd.opener = MagicMock()
+        wd.opener.open.return_value = io.BytesIO(json.dumps({"value": value}).encode())
+        self.assertEqual(wd.editor_state(), value)
+        wd.opener.open.return_value = io.BytesIO(b'{"value":null}')
+        self.assertIsNone(wd.command("POST", "/element/fixture/click", {}))
+
+    def test_webdriver_actual_http_error_and_malformed_response_remain_failures(self):
+        wd = WebDriver(1234)
+        wd.session_id = "fixture"
+        wd.opener = MagicMock()
+        wd.opener.open.side_effect = HTTPError(
+            wd.url, 400, "Bad Request", {}, io.BytesIO(
+                b'{"value":{"error":"element not interactable","message":"hidden"}}'))
+        with self.assertRaisesRegex(RuntimeError, "HTTP 400.*element not interactable"):
+            wd.command("POST", "/element/fixture/click", {})
+        wd.opener.open.side_effect = None
+        wd.opener.open.return_value = io.BytesIO(b'{"unexpected":true}')
+        with self.assertRaisesRegex(RuntimeError, "missing response value"):
+            wd.editor_state()
 
     def test_proc_identity_own_parent_chain_read_only(self):
         info = process_stat(os.getpid())
