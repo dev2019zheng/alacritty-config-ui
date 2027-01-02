@@ -1,0 +1,562 @@
+{
+  "fixture": "synthetic private Xvfb",
+  "nativeVersion": "0.17.0",
+  "backend": "Linux X11",
+  "fullAcceptance": false,
+  "nativePreviews": [
+    {
+      "sourceLabel": "A · Saved configuration",
+      "pid": 15451,
+      "pidStartTicks": 75199,
+      "helperPid": 15490,
+      "helperStartTicks": 75281,
+      "helperSha256": "e3510b0386f6b8d661809f6d0d3a9960f4acbbacf2a0a74e43c50c5b4c2676a2",
+      "scratchConfigSha256": "006cec93f818172338c9defc099a1357546bc224f584ddb16971fcb6c5dc4f26",
+      "scratchBackground": "#284059",
+      "helperHandshake": true,
+      "independentCliSafetyOptionsPresent": true,
+      "mappedX11WindowId": 6291459,
+      "renderedSwatch": {
+        "width": 710,
+        "height": 572,
+        "samples": 1200,
+        "expected": "#284059",
+        "matching": 1073,
+        "other": "#a95f25",
+        "otherMatching": 0,
+        "common": [
+          [
+            "#284059",
+            1069
+          ],
+          [
+            "#aac474",
+            6
+          ],
+          [
+            "#c28cb8",
+            6
+          ],
+          [
+            "#6b6b6b",
+            4
+          ],
+          [
+            "#c55555",
+            4
+          ],
+          [
+            "#feca88",
+            4
+          ]
+        ]
+      },
+      "afterEditRenderedSwatch": {
+        "width": 710,
+        "height": 572,
+        "samples": 1200,
+        "expected": "#284059",
+        "matching": 1073,
+        "other": "#874b7b",
+        "otherMatching": 0,
+        "common": [
+          [
+            "#284059",
+            1069
+          ],
+          [
+            "#aac474",
+            6
+          ],
+          [
+            "#c28cb8",
+            6
+          ],
+          [
+            "#6b6b6b",
+            4
+          ],
+          [
+            "#c55555",
+            4
+          ],
+          [
+            "#feca88",
+            4
+          ]
+        ]
+      }
+    },
+    {
+      "sourceLabel": "B · Current draft",
+      "pid": 15472,
+      "pidStartTicks": 75205,
+      "helperPid": 15489,
+      "helperStartTicks": 75281,
+      "helperSha256": "e3510b0386f6b8d661809f6d0d3a9960f4acbbacf2a0a74e43c50c5b4c2676a2",
+      "scratchConfigSha256": "594eeb720188771158e9e8b1e3c58007c5d7bea960eae689aa2a51cd1b0bb967",
+      "scratchBackground": "#a95f25",
+      "helperHandshake": true,
+      "independentCliSafetyOptionsPresent": true,
+      "mappedX11WindowId": 16777219,
+      "renderedSwatch": {
+        "width": 710,
+        "height": 572,
+        "samples": 1200,
+        "expected": "#a95f25",
+        "matching": 1074,
+        "other": "#284059",
+        "otherMatching": 0,
+        "common": [
+          [
+            "#a95f25",
+            1070
+          ],
+          [
+            "#aac474",
+            6
+          ],
+          [
+            "#c28cb8",
+            6
+          ],
+          [
+            "#6b6b6b",
+            4
+          ],
+          [
+            "#c55555",
+            4
+          ],
+          [
+            "#feca88",
+            4
+          ]
+        ]
+      },
+      "nativeGestures": "F12; Ctrl+Shift+O + j; selection drag and Ctrl+Shift+C/V; Ctrl+Shift+N; regular clipboard sentinel unchanged",
+      "primarySelection": "not asserted (documented platform selection mechanism)",
+      "afterEditRenderedSwatch": {
+        "width": 710,
+        "height": 572,
+        "samples": 1200,
+        "expected": "#a95f25",
+        "matching": 1074,
+        "other": "#874b7b",
+        "otherMatching": 0,
+        "common": [
+          [
+            "#a95f25",
+            1070
+          ],
+          [
+            "#aac474",
+            6
+          ],
+          [
+            "#c28cb8",
+            6
+          ],
+          [
+            "#6b6b6b",
+            4
+          ],
+          [
+            "#c55555",
+            4
+          ],
+          [
+            "#feca88",
+            4
+          ]
+        ]
+      }
+    }
+  ],
+  "malformedNativeControl": {
+    "actualConfigRejected": true,
+    "fixedHelperStillStarted": true,
+    "nativePid": 15538,
+    "helperPid": 15551,
+    "mappedX11WindowId": 27262979,
+    "scope": "direct Alacritty malformed input, not a product launch",
+    "unrelatedControlSurvivedProductPreviewClose": true
+  },
+  "staleEditPreservesFrozenPixelsAndScratch": true,
+  "cleanupTwoOwnedProcessesAndHelpers": true,
+  "staleExternalReviewRejected": true,
+  "staleRecoveryReloadedSameRootWithoutWrites": true,
+  "fontDoctor": {
+    "actualConfiguredFamily": "DejaVu Sans Mono",
+    "faces": [
+      {
+        "status": "exact",
+        "glyphs": [
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0041"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0030"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B0"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B1"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B2"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B3"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F015"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F013"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+4E2D"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+6587"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+1F600"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2500"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2502"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2588"
+          }
+        ],
+        "face": "normal"
+      },
+      {
+        "status": "candidate",
+        "glyphs": [
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0041"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0030"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B0"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B1"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B2"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B3"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F015"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F013"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+4E2D"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+6587"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+1F600"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2500"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2502"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2588"
+          }
+        ],
+        "face": "bold"
+      },
+      {
+        "status": "candidate",
+        "glyphs": [
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0041"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0030"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B0"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B1"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B2"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B3"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F015"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F013"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+4E2D"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+6587"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+1F600"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2500"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2502"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2588"
+          }
+        ],
+        "face": "italic"
+      },
+      {
+        "status": "candidate",
+        "glyphs": [
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0041"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "present",
+            "scalar": "U+0030"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B0"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B1"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B2"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "missing",
+            "scalar": "U+E0B3"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F015"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+F013"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+4E2D"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+6587"
+          },
+          {
+            "builtinEligible": "notApplicable",
+            "state": "missing",
+            "scalar": "U+1F600"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2500"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2502"
+          },
+          {
+            "builtinEligible": "eligible",
+            "state": "present",
+            "scalar": "U+2588"
+          }
+        ],
+        "face": "boldItalic"
+      }
+    ],
+    "sourceUnchanged": true,
+    "scope": "native font inventory/cmap report, not final rasterization",
+    "explicitAdoptionCancelAndUndoUnchanged": true,
+    "unavailableStyleNotExact": true,
+    "explicitBoldAdoptionSaved": {
+      "style": "Bold"
+    }
+  },
+  "result": "pass",
+  "notRun": [
+    "full NPL01-NPL14/FD01-FD12 acceptance matrix",
+    "macOS, Windows, Wayland physical native GUI",
+    "Alacritty 0.16.1/0.15.1 regression",
+    "forced malformed generated scratch at production launch without approved seam",
+    "paired built-in-vs-font rasterization and actual glyph fallback chain",
+    "auto-theme slot-specific native preview; theme trial, virtual Default, crash/TTL",
+    "stock opener mouse URL activation if no safe instrumented target"
+  ],
+  "provenance": {
+    "head": "8876ad82ea6ade26068550e9ace2b809d6df720d",
+    "tree": "cc78dbe4f308e2f4ad90f51437c8057a8dbcd421",
+    "workflowRun": 53310393855,
+    "workflowJob": 165096012558,
+    "artifactId": 18470148837,
+    "artifactSHA256": "6dc01e1b7a1745283f31c69121856ed39b7f63c87e0e8cca8730688b9912a433",
+    "rawResultSHA256": "5f5221b4fda4eb0c2591b04a9809aab52df1eae66a78608970ca5a1a93c9edfa",
+    "archivedAt": "2027-01-02 UTC",
+    "cleanup": "success; actual result.json written only after all normal cleanup; no error archive entries"
+  },
+  "regularCI": {
+    "run": 53310393834,
+    "jobs": {
+      "macosVerify": {
+        "id": 165096012262,
+        "passed": 107,
+        "failed": 0,
+        "ignored": 2,
+        "filtered": 0,
+        "nativeCoreUnit": 60,
+        "nativeCoreIntegration": 3
+      },
+      "macosPackage": {
+        "id": 165096864112,
+        "conclusion": "success"
+      },
+      "windowsPackage": {
+        "id": 165096864167,
+        "passed": 98,
+        "failed": 0,
+        "ignored": 2
+      },
+      "linuxPackage": {
+        "id": 165096864246,
+        "passed": 109,
+        "failed": 0,
+        "ignored": 2
+      }
+    }
+  },
+  "existingNativeRegression": {
+    "run": 53310393826,
+    "job": 165096012523,
+    "conclusion": "success",
+    "strictPortalTransitions": 10
+  }
+}

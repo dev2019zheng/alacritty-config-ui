@@ -42,6 +42,10 @@
 - R4 精确 head `ba6e44d06d96e5e23354061d34086722e9bc7c40` [P0 X11](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53309430729/job/165093013979) 再次真实通过 R3 四段：不同 A/B 真实窗口像素、无源文件写入、容量/隔离、独立 malformed 输入对照、冻结像素与 owned 清理、外部 Root 过期拒绝；随后原 wait_clean 在 line 903 超时，未到达 FD。[原始失败 artifact](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53309430729/artifacts/18470561714) 已下载核验 SHA256 `af23ccc534b3db4f807dbb0d1fa539d6f264efb026c3e59cbe4c85c236f78b34`，真实截图和页面显示 Default / Saved、原背景 #284059、Reload 可见、无打开弹窗/可见错误，失败清理记录完成；不存在 result.json。既有 [真实 R6](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53309430726) success。
 - 来源核对确认 NativePreviewLab 在关闭后仍挂载，旧拒绝的局部 `notice error` 保留在 **关闭** dialog 中，reopen 时明确清除；共用 editor_state 之前用全 DOM 首个匹配项无差别判为当前编辑器错误。R5 保留 closedDialogErrors 诊断，只将非关闭 dialog 的全部实际错误作为 activeErrors，任何打开弹窗/当前错误仍阻止 clean；同一 DOM 快照读取精确根路径，超时输出原始末次状态。恢复后的 Root/Base/extra/174 个 preset 文件状态与无命令哨兵额外核验；实际物理点击、Save/Reload/路径/错误门槛与像素无放宽。真实 Chromium DOM 正反例验证闭合局部 notice、打开 modal、全局 error 与精确根；7 个 harness 单测（包含错误/脏状态/错误根路径等拒绝）、语法/CLI/diff 通过。仅测试修复，当前 head 的实际 GUI / Font Doctor 仍须复验，完整 191 项状态维持不变；PR #6 Draft。
 
+### P0 R5 最终定向实测通过（精确 head；2027-01-02 UTC）
+
+- 精确 head `8876ad82ea6ade26068550e9ace2b809d6df720d`，tree `cc78dbe4f308e2f4ad90f51437c8057a8dbcd421` 的 [常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53310393834) 四 jobs、[既有真实 R6](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53310393826)、[P0 实际新 GUI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53310393855/job/165096012558) 均 success。真实 A/B 各 1200 采样点，Saved 匹配 1073、Draft 1074，彼此 0；隔离/冻结/外部 stale 拒绝/同根 Reload/Discard 与精确 normal cleanup 均通过；实际四面 Font Doctor、Bold 采用取消/Undo 后源不变、无法用原 style 时非 Exact、显式 Save/re-read 且仅目标字段变化通过。 [完整证据说明与净化 JSON](evidence/v1.4-p0-r5.md) 已归档准确原始 ZIP SHA、结果及未验收项。不是完整 26 项或跨平台验收；191 总数与各完整状态不变。代码 PR 保持 Draft，先合并文档 PR #5，再按用户选择处理 Ready 或续验。
+
 ## v1.3 R6 最新真实结果（精确 head）
 
 - [R6 证据说明](evidence/v1.3-r6.md)、[净化 JSON](evidence/v1.3-r6-native-evidence.json) 保存四个常规 CI jobs 通过、真实 Linux X11 主14与严格独立7范围 success/cleanup。
