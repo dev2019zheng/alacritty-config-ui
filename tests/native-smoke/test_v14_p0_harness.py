@@ -1,9 +1,11 @@
 """Fast standard-library checks of v1.4 fixture evidence helpers (not GUI)."""
 from collections import Counter
 import os
+from pathlib import Path
+import tempfile
 import unittest
 
-from v14_p0_smoke import component, is_descendant, process_stat, rgb_tuple, samples_matching
+from v14_p0_smoke import component, is_descendant, process_stat, rgb_tuple, samples_matching, verify_private_preview_search
 
 
 class FixtureHelpers(unittest.TestCase):
@@ -28,6 +30,40 @@ class FixtureHelpers(unittest.TestCase):
         self.assertEqual(samples_matching(counts, "#284059", tolerance=0), 500)
         with self.assertRaises(ValueError):
             rgb_tuple("#ZZZ000")
+
+    def test_private_search_path_rejects_unexpected_executable_and_aliases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            folder = root / "alacritty-preview-fixture"
+            folder.mkdir(mode=0o700)
+            for name in ("preview.toml", "sample", "alive", "ready"):
+                entry = folder / name
+                entry.write_text(name)
+                entry.chmod(0o700 if name == "sample" else 0o600)
+            initial = folder.lstat()
+            self.assertEqual(verify_private_preview_search(folder, root, initial, 42),
+                             os.fsencode(folder))
+            log = folder / "Alacritty-42.log"
+            log.touch(mode=0o600)
+            self.assertEqual(verify_private_preview_search(folder, root, initial, 42), os.fsencode(folder))
+            log.unlink()
+            unexpected = folder / "xdg-open"
+            unexpected.touch(mode=0o700)
+            with self.assertRaisesRegex(AssertionError, "Unexpected scratch resource"):
+                verify_private_preview_search(folder, root, initial, 42)
+            unexpected.unlink()
+            (folder / "ready").unlink()
+            (folder / "ready").symlink_to(folder / "alive")
+            with self.assertRaisesRegex(AssertionError, "unaliased"):
+                verify_private_preview_search(folder, root, initial, 42)
+            (folder / "ready").unlink()
+            os.link(folder / "alive", folder / "ready")
+            with self.assertRaisesRegex(AssertionError, "unaliased"):
+                verify_private_preview_search(folder, root, initial, 42)
+            (folder / "ready").unlink()
+            (folder / "ready").touch(mode=0o700)
+            with self.assertRaisesRegex(AssertionError, "Unexpected executable"):
+                verify_private_preview_search(folder, root, initial, 42)
 
     def test_proc_identity_own_parent_chain_read_only(self):
         info = process_stat(os.getpid())

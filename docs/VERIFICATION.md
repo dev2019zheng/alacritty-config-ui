@@ -25,6 +25,12 @@
 - R1 [P0 真 X11 GUI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53299600278/job/165062218387) 成功到达合法 U+1F600 的真实审阅（此前 R0 来源误判已修），在原生 WebKit 实体点击 Cancel plan（line 746）HTTP400 element not interactable。实际 1480×940 [artifact](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53299600278/artifacts/18466448490) 显示长审阅详情使底部仅露出取消/启动按钮上沿；是真实布局问题，不是原生窗口已启动或测试可跳过。
 - R2 保持所有详情、强制防护、显式确认及取消/启动状态不变；将原生试览弹窗的标题和授权/操作区固定在独立滚动详情区外，审阅内容可完整滚动并具备键盘焦点。新增 React 测试检查双操作位于独立 footer、审阅区焦点及原有状态与明确点击逻辑。实际 Chromium 以受控模拟 IPC 渲染真实 React 审阅组件与生产 CSS，在 1480×940、800×600（双试览/简中暗色）、420×560 两操作完整可见、中心命中、物理点击取消正确释放 1/2 计划，长详情可滚动、无横向溢出/页面错误；这是浏览器布局证据，不是实际 Alacritty 渲染。10 组前端、typecheck/build 均通过；改动只在前端与测试。真实 WebKit 原物理点击/后续 native/window/pixel 断言不修改，当前精确 head 新 CI 待重跑，完整 NPL/FD 验收仍 Not run。
 
+### P0 R3：真实启动后的隔离 PATH 与失败清理验收修复（2027-01-02 UTC）
+
+- R2 精确 head `9bc092508c324ff10c88262cda88ef5ed330a41c` [P0 X11 smoke](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53303168167/job/165073363315) 已通过长审阅的真实实体取消和启动；两个独立 Saved/Draft Alacritty 会话均实际到达 HelperReady，第一组精确 PID、父子进程、私有配置、固定 helper、nonce 与握手验证已通过。随后 line 471 仍断言探测专用的不存在 PATH，实际正常启动使用仅含固定资源的私有会话目录，导致测试未到达真实 X11 window/pixel 或 FD 后续流程。[失败 artifact](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53303168167/artifacts/18467064874) 还记录测试失败时残留两个私有目录；没有将失败或局部启动标为完整验收通过。
+- R3 仅调整验收脚本：实际启动的 PATH 必须等于规范绝对私有目录，目录所有权/0700/身份、资源白名单、常规文件/单链接/唯一可执行 helper、父子环境、临时目录及原生 child window ID 均严格核验；注入无害 PATH/环境哨兵，保留现有实际物理交互、独立安全 CLI 参数、文件状态与像素断言。与固定审阅 footer 同步过期拒绝提示选择器。原始测试失败时优先通过真实应用 Close 处理经 PID/父子/路径/nonce 核验的会话；必要时仅对精确 owned PIDFD 后备终止，不删除残留目录来掩盖失败。失败仍非 Pass，正常清理原断言不放宽。
+- 本地 Python 4 个 harness 单测（新增私有 PATH 正例、额外可执行文件、符号/硬链接及异常执行位拒绝）、语法/CLI 及 diff 校验通过；真实 P0 远端重新运行待验。P0 26 项、v1.4 新增 68 项完整状态仍 Not run，191 项总数不变。PR #6 保持 Draft。
+
 ## v1.3 R6 最新真实结果（精确 head）
 
 - [R6 证据说明](evidence/v1.3-r6.md)、[净化 JSON](evidence/v1.3-r6-native-evidence.json) 保存四个常规 CI jobs 通过、真实 Linux X11 主14与严格独立7范围 success/cleanup。

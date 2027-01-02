@@ -176,6 +176,13 @@ def setup_p0_fixture(directory):
                         encoding="utf-8")
         path.chmod(0o700)
     env["SHELL"] = str(shell)
+    fixture_bin = directory / "fixture-bin"
+    fixture_bin.mkdir(mode=0o700)
+    path_opener = fixture_bin / "xdg-open"
+    shutil.copyfile(opener, path_opener)
+    path_opener.chmod(0o700)
+    env["PATH"] = str(fixture_bin) + os.pathsep + env["PATH"]
+    env["NPL_FIXTURE_SECRET"] = "parent-env-sentinel"
     applications = Path(env["XDG_DATA_HOME"]) / "applications"
     applications.mkdir(mode=0o700)
     desktop_name = "npl-fixture-url-opener.desktop"
@@ -402,6 +409,31 @@ def observe_pixels(owned, ident, expected, other, env):
     return latest
 
 
+def verify_private_preview_search(folder, temp, folder_before, pid):
+    """Verify the only real-launch search component contains owned resources."""
+    expected_path = os.fsencode(folder)
+    check(folder.is_absolute() and folder.resolve(strict=True) == folder
+          and folder.parent == temp.resolve(strict=True) and b":" not in expected_path,
+          "Preview PATH directory must be a single canonical absolute component")
+    required = {"preview.toml", "sample", "alive", "ready"}
+    names = set()
+    for entry in folder.iterdir():
+        names.add(entry.name)
+        check(len(names) <= 5 and entry.name in required | {f"Alacritty-{pid}.log"},
+              "Unexpected scratch resource/search candidate")
+        meta = entry.lstat()
+        check(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid() and meta.st_nlink == 1,
+              "Scratch resource not owned, regular and unaliased")
+        check(bool(meta.st_mode & 0o111) == (entry.name == "sample"),
+              "Unexpected executable in scratch PATH")
+    check(required <= names, "Missing verified scratch resource")
+    after = folder.lstat()
+    check((after.st_dev, after.st_ino, after.st_uid, stat.S_IMODE(after.st_mode)) ==
+          (folder_before.st_dev, folder_before.st_ino, folder_before.st_uid, 0o700),
+          "Scratch PATH directory changed identity")
+    return expected_path
+
+
 def check_scratch(row, app, executable, temp, expected, evidence, owned):
     p = OwnedProcess.capture(row_pid(row), executable, app.pid)
     owned[p.pid] = p
@@ -416,7 +448,9 @@ def check_scratch(row, app, executable, temp, expected, evidence, owned):
     check(path.name == "preview.toml" and path.parent.name.startswith("alacritty-preview-"),
           "Unexpected scratch config identity")
     folder = path.parent
-    check(stat.S_IMODE(folder.stat().st_mode) == 0o700 and folder.stat().st_uid == os.getuid(),
+    folder_before = folder.lstat()
+    check(stat.S_ISDIR(folder_before.st_mode) and stat.S_IMODE(folder_before.st_mode) == 0o700
+          and folder_before.st_uid == os.getuid(),
           "Scratch directory permissions/ownership")
     check(stat.S_IMODE(path.stat().st_mode) & 0o077 == 0 and not path.is_symlink(),
           "Scratch TOML must be private, non-symlink")
@@ -465,14 +499,24 @@ def check_scratch(row, app, executable, temp, expected, evidence, owned):
     check(stat.S_IMODE(marker.stat().st_mode) & 0o077 == 0, "Handshake marker is not private")
     # Read only environment keys from the verified fixture process. Never
     # publish raw env values in CI artifacts.
-    environ = Path(f"/proc/{p.pid}/environ").read_bytes().split(b"\0")
-    env_items = dict(entry.split(b"=", 1) for entry in environ if b"=" in entry)
-    keys = set(env_items)
-    check(env_items.get(b"PATH") == b"/nonexistent/alacritty-preview",
-          "Native preview could resolve injected PATH commands")
-    forbidden = {b"ALACRITTY_SOCKET", b"ALACRITTY_WINDOW_ID", b"WAYLAND_SOCKET", b"NPL_FIXTURE_SECRET",
-                 b"LD_PRELOAD", b"DYLD_INSERT_LIBRARIES", b"SHELL"}
-    check(not keys & forbidden, "Unexpected inherited user runtime environment key in preview")
+    expected_path = verify_private_preview_search(folder, temp, folder_before, p.pid)
+    forbidden = {b"ALACRITTY_SOCKET", b"WAYLAND_SOCKET", b"NPL_FIXTURE_SECRET", b"LD_PRELOAD",
+                 b"LD_LIBRARY_PATH", b"DYLD_INSERT_LIBRARIES", b"DYLD_LIBRARY_PATH", b"SHELL"}
+    for process in (p, child):
+        check(process.alive(), "Preview environment owner exited")
+        environ = Path(f"/proc/{process.pid}/environ").read_bytes().split(b"\0")
+        env_items = dict(entry.split(b"=", 1) for entry in environ if b"=" in entry)
+        check(env_items.get(b"PATH") == expected_path, "Preview could resolve injected PATH commands")
+        check(not set(env_items) & forbidden, "Unexpected inherited user runtime environment in preview")
+        check(all(env_items.get(os.fsencode(key)) == expected_path for key in ("TMPDIR", "TMP", "TEMP")),
+              "Preview temporary files could escape scratch")
+        if process == p:
+            check(not set(env_items) & {b"ALACRITTY_WINDOW_ID", b"WINDOWID"}, "Inherited terminal window ID")
+        else:
+            native_id = env_items.get(b"ALACRITTY_WINDOW_ID", b"")
+            check(re.fullmatch(rb"[1-9][0-9]*", native_id) is not None
+                  and native_id == env_items.get(b"WINDOWID"),
+                  "PTY helper window IDs are not native-generated matching IDs")
     # Independent command-line safety overrides remain even if scratch parsing
     # should fail. Their exact application to malformed production launch is a
     # separate negative-path test, not inferred here.
@@ -837,7 +881,7 @@ def test_npl(wd, app_process, executable, env, root, paths, temp, markers, owned
         return wd.read_dom(
             'const e=document.querySelector("[data-testid=npl-error]");'
             'const confirm=document.querySelector("[data-testid=npl-confirm]");'
-            'const notice=[...document.querySelectorAll("[data-testid=npl-review] [role=status]")];'
+            'const notice=[...document.querySelectorAll("[data-testid=npl-review] [role=status], .npl-review-footer [role=status]")];'
             'const match=text=>new RegExp(arguments[0],"i").test(text??"");'
             'return !!e&&match(e.innerText) || !!confirm?.disabled&&notice.some(x=>match(x.innerText));',
             stale_pattern)
@@ -998,12 +1042,59 @@ def test_font_doctor(wd, base, root, paths, markers, evidence):
     print("PASS actual missing Bold style diagnostic, explicit one-face adoption remains draft until real Save; unrelated source untouched", flush=True)
 
 
+def failure_close_previews(wd, app, executable, env, scratch, owned, errors):
+    """Attempt application-managed cleanup of exact owned sessions on failure."""
+    if app is None or not app.alive() or wd.session_id is None:
+        return
+    try:
+        bring_app(app, env)
+        active = [r for r in row_state(wd) if r.get("pid") and r["pid"].isdigit()
+                  and visible(wd, row_selector(r) + " " + testid("npl-session-close"))]
+        check(len(active) <= 2, "Unexpected number of live preview rows")
+    except Exception as exc:
+        errors.append(f"failure-path inspect owned rows: {exc!r}")
+        return
+    pairs = []
+    for row in active:
+        try:
+            p = OwnedProcess.capture(row_pid(row), executable, app.pid)
+            owned[p.pid] = p
+            argv = proc_argv(p.pid)
+            cfg = Path(argv[argv.index("--config-file") + 1])
+            folder = cfg.parent
+            fm = folder.lstat()
+            check(cfg.name == "preview.toml" and cfg.resolve(strict=True) == cfg
+                  and folder.parent == scratch.resolve(strict=True)
+                  and folder.name.startswith("alacritty-preview-")
+                  and stat.S_ISDIR(fm.st_mode) and stat.S_IMODE(fm.st_mode) == 0o700
+                  and fm.st_uid == os.getuid(), "Failure cleanup requires exact private preview path")
+            marker = folder / "ready"
+            mm = marker.lstat()
+            check(stat.S_ISREG(mm.st_mode) and mm.st_uid == os.getuid()
+                  and mm.st_nlink == 1 and mm.st_size <= 128,
+                  "Failure cleanup requires exact private marker")
+            h = re.fullmatch(r"NPL1 ([a-f0-9]{32}) (\d+) (\d+)", marker.read_text().strip())
+            check(h and int(h.group(3)) == p.pid and argv[argv.index("--command") + 1:argv.index("--command") + 4] ==
+                  [str(folder / "sample"), "--preview-v1", h.group(1)], "Failure cleanup marker mismatch")
+            child = OwnedProcess.capture(int(h.group(2)), folder / "sample", p.pid)
+            owned[child.pid] = child
+            pairs.append((row, (p, child, folder)))
+        except Exception as exc:
+            errors.append(f"failure-path capture owned row: {exc!r}")
+    for row, pair in pairs:
+        try:
+            bring_app(app, env)
+            close_session(wd, row, pair, env)
+        except Exception as exc:
+            errors.append(f"failure-path physical Close: {exc!r}")
+
+
 def run(args):
     app = args.app.resolve(strict=True)
     executable = args.alacritty.resolve(strict=True)
     artifacts = args.artifacts.resolve()
     artifacts.mkdir(parents=True, exist_ok=True)
-    for old in ("result.json", "failure.txt", "cleanup-error.txt"):
+    for old in ("result.json", "failure.txt", "cleanup-error.txt", "failure-cleanup.txt"):
         (artifacts / old).unlink(missing_ok=True)
     require_private_xvfb()
     check(run_command(executable, "--version").split()[1] == "0.17.0",
@@ -1023,6 +1114,7 @@ def run(args):
             native_port = free_port()
         wd = WebDriver(port)
         driver = None
+        process = None
         try:
             with (artifacts / "tauri-driver.log").open("wb") as log:
                 driver = subprocess.Popen(
@@ -1043,6 +1135,8 @@ def run(args):
         finally:
             failed = sys.exc_info()[0] is not None
             cleanup_errors = []
+            if failed:
+                failure_close_previews(wd, process, executable, env, scratch, owned, cleanup_errors)
             for p in reversed(list(owned.values())):
                 if p.alive():
                     # Finding an owned preview alive at normal end is a
@@ -1068,6 +1162,9 @@ def run(args):
                 (artifacts / "cleanup-error.txt").write_text("\n".join(cleanup_errors), encoding="utf-8")
                 if not failed:
                     raise AssertionError("Native owned cleanup failed: " + "; ".join(cleanup_errors))
+            elif failed:
+                (artifacts / "failure-cleanup.txt").write_text(
+                    "Failure-path owned cleanup completed; original failure remains.\n", encoding="utf-8")
     # Write successful scoped evidence only after all confined cleanup.
     evidence["result"] = "pass"
     evidence["notRun"] = [
