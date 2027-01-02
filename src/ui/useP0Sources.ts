@@ -5,6 +5,7 @@ import {useConfigStore} from "../store/config";
 import type {Translate} from "./contracts";
 import type {SourceAccess,SourceKey,SourceOption,SourceRequest,SlotMode} from "../lib/p0-native";
 import {isTauriRuntime} from "../lib/commands";
+import {ANSI_NAMES,normalizeHex} from "../pages/color-utils";
 
 export interface AutoPreviewSources {
   managed:boolean;selectedSlot:SlotMode;diskSlot:SlotMode|null;
@@ -34,6 +35,55 @@ function optionsFor(input:Input,config:ConfigStateDto|null,t:Translate):SourceOp
   }
   return out;
 }
+/**
+ * Native Rgb serialization is #RRGGBB uppercase; the UI HEX parser produces
+ * lowercase. Native f32 fields also round at the DTO boundary. These are
+ * representation changes, not different visual intent. Normalize only known
+ * typed leaves, never arbitrary strings (e.g. a user binding's chars or
+ * command), and keep array order and all other values intact.
+ */
+function colorFields<T extends object>(section:T|null|undefined,keys:readonly string[]):T|null|undefined {
+  if(!section)return section;
+  const result={...section} as Record<string,unknown>;
+  for(const key of keys){
+    if(typeof result[key]==="string"){
+      const canonical=normalizeHex(result[key] as string);
+      if(canonical!==null)result[key]=canonical;
+    }
+  }
+  return result as T;
+}
+function canonicalColors(colors:Colors|null|undefined){
+  if(!colors)return colors;
+  return {...colors,
+    primary:colorFields(colors.primary,["background","foreground","dim_foreground","bright_foreground"]),
+    normal:colorFields(colors.normal,ANSI_NAMES),bright:colorFields(colors.bright,ANSI_NAMES),dim:colorFields(colors.dim,ANSI_NAMES),
+    cursor:colorFields(colors.cursor,["text","cursor"]),vi_mode_cursor:colorFields(colors.vi_mode_cursor,["text","cursor"]),
+    selection:colorFields(colors.selection,["text","background"]),
+    search:colors.search&&{...colors.search,matches:colorFields(colors.search.matches,["foreground","background"]),focused_match:colorFields(colors.search.focused_match,["foreground","background"])}
+  };
+}
+function canonicalModel(model:EditorConfig|null|undefined){
+  if(!model)return model;
+  const f32=(value:number)=>typeof value==="number"&&Number.isFinite(value)?Math.fround(value):value;
+  return {...model,
+    colors:canonicalColors(model.colors),
+    font:model.font&&{...model.font,size:f32(model.font.size)},
+    cursor:model.cursor&&{...model.cursor,thickness:f32(model.cursor.thickness)},
+    window:model.window&&{...model.window,opacity:f32(model.window.opacity)}
+  };
+}
+function canonicalAuto(auto:AutoPreviewSources){
+  const slots=(values:AutoPreviewSources["saved"])=>Object.fromEntries(Object.entries(values).map(([key,value])=>[key,canonicalColors(value)]));
+  return {...auto,saved:slots(auto.saved),draft:slots(auto.draft)};
+}
+// JSON maps may emerge in a different insertion order after Rust serde. Sort
+// object keys only; don't reorder bindings or import arrays, or relax revision
+// checks for a prepared/confirmed native request.
+function intentJson(value:unknown):string {
+  return JSON.stringify(value,(_key,v)=>v&&typeof v==="object"&&!Array.isArray(v)?
+    Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
+}
 /** Generation is editor-local and changes with scope, pending visual changes,
  * theme trial and both Auto palettes. The graph revision remains native's
  * independent disk/draft identity; it is read after the memory-only flush. */
@@ -44,10 +94,10 @@ export function useP0Sources(input:Input,t:Translate):SourceAccess {
   const compute=()=>{
     const latest=useConfigStore.getState(),scope=context.current,config=latest.config;
     const currentProfile=config?scope.profile&&(scope.boundRoot===config.rootPath)?scope.profile.id:null:scope.builtIn?scope.profile?.id??null:null;
-    const intent=JSON.stringify([
+    const intent=intentJson([
       latest.sessionKey,currentProfile,config?.rootPath,config?.revision.rootIdentity,
-      latest.queuedMerged??config?.merged,config?.basePath,config?.activeThemePath,scope.builtIn,
-      scope.trial?.path,scope.trial?.fragment,scope.trial?.explicitFields,scope.auto,scope.invalid,latest.runtime?.executable,latest.runtime?.version
+      canonicalModel(latest.queuedMerged??config?.merged),config?.basePath,config?.activeThemePath,canonicalModel(scope.builtIn),
+      scope.trial?.path,scope.trial?.fragment,scope.trial?.explicitFields,canonicalAuto(scope.auto),scope.invalid,latest.runtime?.executable,latest.runtime?.version
     ]);
     // A native memory-only flush can legitimately change the revision. Keep
     // generation accurate for existing frozen plans, but compare user intent

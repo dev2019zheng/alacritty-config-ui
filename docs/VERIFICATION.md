@@ -12,6 +12,13 @@
 - 即使上述 smoke 通过，也不代表全部 P0 通过：macOS/Windows/Wayland 真 GUI、0.16.1/0.15.1、无批准注入缝的生产暂存损坏路径、成对 builtin-vs-font 栅格化与真实 fallback 链、自动主题 slot-specific 试览、主题 trial/虚拟 Default/crash/TTL、无可安全观测目标的 stock opener 鼠标触发均需独立补证。配置快照/实际窗口加载/真正像素观察、字体 inventory/cmap/renderer 证据分别记录。
 - **完整 NPL01–14、FD01–12 共 26 项仍 Not run；P1/P2 42 项仍 Not run；原 123 项及历史 R6 原证据不改。** 未执行的真实环境与故障分支不能以构建/源码/原型替代。
 
+### P0 R1：macOS 路径保护与真实 UI 草稿比较修复（2027-01-02 UTC）
+
+- 初始 Draft PR #6 head `0b26c8f1e0171000da40a8618defb7381f26b911` [常规 CI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567061/job/165058969036) 前端、构建、格式、Clippy 均通过；macOS Rust 测试 104 Pass / 3 Fail / 2 ignored：两项 FD snapshot 以非规范 `/var` 路径匹配规范 graph 路径而失败；共享源保护测试暴露 `protect_files` 原样登记别名会绕过规范路径比较的风险，不能将实际保护失败当作仅测试问题。
+- 本地修复 `03c5156` 使 preset/shared 保护集合在登记时规范化且整批失败不部分登记，实际调用传播错误；测试使用真实规范路径匹配和公开保护 API，并增加确定性 symlink-parent 别名及显式 Save 后受保护源 bytes/SHA/identity/mtime/permissions 不变的断言。未放宽原断言，不向用户配置写入。本地严格 Clippy、真实链接 108 Pass / 0 Fail / 2 ignored / 1 AF_UNIX EPERM filtered，真实 core 60+3 Pass。
+- 初始同一 head [既有 R6 原生回归](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567062/job/165058967961) 实际成功：主 14 范围，独立 strict 10/10 真 Portal 切换，Guide/Theme/IPC/Profiles/Doctor/Auto/Default 保留；属于既有功能准确配置加载证据，尚非 P0 新原生像素。Artifacts [main](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567062/artifacts/18465499165)、[strict](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567062/artifacts/18466551719)。
+- 初始 [P0 X11 真 GUI](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567175/job/165058968000) 已构建真实 Tauri，实际加载配置、识别 0.17.0、修改草稿、合法 U+1F600 至 Prepare；超时在等待显式 review（line 744）。[诊断 artifact](https://github.com/dev2019zheng/alacritty-config-ui/actions/runs/53298567175/artifacts/18466695833) 真实 UI 显示 Source changed while preparing，Unsaved draft 保留，未启动原生窗口。原因：前端 HEX 小写、Rust RGB 序列化大写，内存 flush 前后字面比较误判。本地修复 `e763a75` 针对已知颜色叶子及 native f32 表示进行语义比较，保持 Profile/Root/revision、数组顺序、任意文字、真正并发编辑和确认严格；新增真实 store + 模拟原生规范化和真实不同 RGB/文字/跨 Profile 拒绝回归。未放松任何实际 GUI 断言。新 head 的远端 macOS、Windows、Linux 及独立原生 smoke 待实际复验。完整验收状态不改变。
+
 ## v1.3 R6 最新真实结果（精确 head）
 
 - [R6 证据说明](evidence/v1.3-r6.md)、[净化 JSON](evidence/v1.3-r6-native-evidence.json) 保存四个常规 CI jobs 通过、真实 Linux X11 主14与严格独立7范围 success/cleanup。

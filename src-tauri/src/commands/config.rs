@@ -62,7 +62,7 @@ pub(crate) fn protect_catalog(
             .into_iter()
             .filter(|entry| entry.source.is_preset())
             .map(|entry| entry.path),
-    );
+    )?;
     Ok(())
 }
 
@@ -179,7 +179,7 @@ pub fn save_config(
                 .into_iter()
                 .filter(|entry| entry.source.is_preset())
                 .map(|entry| entry.path),
-        );
+        )?;
         graph.save()?;
         crate::auto_theme::accept_editor_save(&app, graph);
         Ok(())

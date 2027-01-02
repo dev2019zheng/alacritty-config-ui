@@ -8,19 +8,33 @@ const vm=require("node:vm");
 const React=require("react");
 const {create,act}=require("react-test-renderer");
 
-let epoch=1,gate=false,waitGate=false,resumeGate,writes=0,updates=0;
+let epoch=1,gate=false,waitGate=false,resumeGate,waitUpdate=false,resumeUpdate,nativeMutation=null,writes=0,updates=0;
 const root="/scratch/profile.toml";
 const face=(family,style)=>({family,style});
 const fixture={rootPath:root,basePath:null,activeThemePath:null,dirty:false,readOnly:false,backups:[],warnings:[],
   revision:{rootIdentity:{canonicalPath:root,fileIdentity:"owned-fixture"},epoch:"1",draftRevision:"initial",snapshotHashes:{[root]:"saved"}},
   files:{root:{exists:true,writable:true,staged:false},base:null,theme:null},
-  merged:{font:{size:12,normal:face("Mono","Regular"),bold:face("Mono","Bold"),italic:face("Mono","Italic"),bold_italic:face("Mono","Bold Italic")},colors:{primary:{background:"#284059"}}}};
+  merged:{font:{size:12,normal:face("Mono","Regular"),bold:face("Mono","Bold"),italic:face("Mono","Italic"),bold_italic:face("Mono","Bold Italic")},
+    keyboard:{bindings:[{key:"F12",chars:"#a95f25"}]},
+    colors:{primary:{background:"#284059",foreground:"#F6F5F4"},selection:{text:"CellForeground",background:"#AABBCC"}}}};
 let native=structuredClone(fixture);
 const commands={
   isTauriRuntime:true,async loadDefaultConfig(){return structuredClone(native)},async listThemes(){return []},
   async listThemeDiagnostics(){return []},async listSystemFontFaces(){return []},async detectRuntime(){return null},
   async setEditorActivity(held){if(held&&waitGate){waitGate=false;await new Promise(r=>resumeGate=r)}gate=held;return held?structuredClone(native):null},
-  async updateConfig(merged){assert(gate);updates++;native={...native,dirty:true,merged:structuredClone(merged),revision:{...native.revision,epoch:String(++epoch),draftRevision:"draft-"+updates}};return structuredClone(native)},
+  async updateConfig(merged){
+    assert(gate);updates++;
+    if(waitUpdate){waitUpdate=false;await new Promise(r=>resumeUpdate=r);}
+    // Reproduce native Rgb::Serialize exactly for the edited colors and serde's
+    // possible map key ordering. User character/shell text is not normalized.
+    const next=structuredClone(merged);
+    next.colors.primary.background=next.colors.primary.background.toUpperCase();
+    next.colors.selection.background=next.colors.selection.background.toUpperCase();
+    next.keyboard.bindings=next.keyboard.bindings.map(row=>Object.fromEntries(Object.entries(row).sort(([a],[b])=>a.localeCompare(b))));
+    if(nativeMutation){const mutate=nativeMutation;nativeMutation=null;mutate(next);}
+    native={...native,dirty:true,merged:next,revision:{...native.revision,epoch:String(++epoch),draftRevision:"draft-"+updates}};
+    return structuredClone(native);
+  },
   async saveConfig(){writes++;throw Error("P0 must not Save")},
 };
 let calls=[],sessions=[],plans=new Map(),planCounter=0,sessionCounter=0,failSide=null,failCleanup=false,adoptPrevious=null;
@@ -109,7 +123,9 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   for(const v of ["\u001b","\u0085","\u202e","\u200d","\u2028","\ud800","\udc00","AA","U+110000","U+D800","U+FDD0","U+10FFFF","U+2065"]){assert(!parseSampleScalar(v).valid)}
   await state().bootstrap();
   act(()=>{app=create(React.createElement(Harness),{createNodeMock:node});});
-  waitGate=true;act(()=>state().patchConfig(d=>{d.font.size=19}));
+  waitGate=true;act(()=>state().patchConfig(d=>{
+    d.font.size=19;d.colors.primary.background="#a95f25";d.colors.selection.background="#c0ffee";
+  }));
   await waitFor(()=>resumeGate);
   assert(access.blocked,"pending gate cannot freeze local projection");
   assert.equal(state().config.merged.font.size,12);
@@ -118,6 +134,8 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   await waitFor(()=>!state().editing);
   assert.equal(state().config.merged.font.size,19);
   assert.equal(native.merged.font.size,12);
+  assert.equal(state().config.merged.colors.primary.background,"#a95f25","optimistic UI HEX case");
+  assert.equal(native.merged.colors.primary.background,"#284059","disk/native saved source not changed");
   const originalRev=state().config.revision.epoch;
   let requests;
   await act(async()=>{requests=await access.prepare(["saved","draft"])});
@@ -125,6 +143,9 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   assert.equal(requests[0].revision.epoch,native.revision.epoch);
   assert.equal(requests[1].revision.draftRevision,"draft-1");
   assert.equal(requests[0].editorGeneration,requests[1].editorGeneration);
+  assert.equal(state().config.merged.colors.primary.background,"#A95F25","native serialization acknowledged");
+  assert.equal(state().config.merged.colors.selection.background,"#C0FFEE","CellColor also normalized by native");
+  assert.equal(state().config.merged.keyboard.bindings[0].chars,"#a95f25","user binding text must not be case-normalized");
   assert.equal(writes,0);
   choose("npl-source","ab");await click("npl-prepare");
   assert.equal(all("npl-plan").length,2);assert.equal(calls.filter(c=>c.name==="native_preview_start").length,0);
@@ -153,6 +174,25 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   assert.equal(calls.filter(c=>c.name==="native_preview_start").length,priorStarts+2);
   assert(sessions.every(s=>s.phase==="closed"),"partial pair cleaned its own child only");
   assert.equal(plans.size,0);
+  // Real changes during the memory-only roundtrip must still reject: a
+  // genuinely different RGB, binding literal case change, and profile change
+  // while the asynchronous update is in flight. No plan or launch is requested.
+  const prepareCount=calls.filter(c=>c.name==="native_preview_prepare").length;
+  act(()=>state().patchConfig(d=>{d.colors.primary.background="#112233"}));
+  nativeMutation=d=>{d.colors.primary.background="#FF0000"};
+  await act(async()=>{await assert.rejects(access.prepare(["saved","draft"]),/Source changed while preparing/)});
+  act(()=>state().patchConfig(d=>{d.font.size=22}));
+  nativeMutation=d=>{d.keyboard.bindings[0].chars="#A95F25"};
+  await act(async()=>{await assert.rejects(access.prepare(["draft"]),/Source changed while preparing/)});
+  waitUpdate=true;act(()=>state().patchConfig(d=>{d.font.size=23}));
+  let pending;
+  act(()=>{pending=access.prepare(["draft"]).then(()=>null,error=>error)});
+  await waitFor(()=>resumeUpdate);
+  profile={id:"different-profile"};refresh();
+  await act(async()=>{resumeUpdate();assert.match(String(await pending),/Source changed while preparing/)});
+  profile={id:"p1"};refresh();
+  assert.equal(calls.filter(c=>c.name==="native_preview_prepare").length,prepareCount);
+  assert.equal(writes,0);
   invalid=true;refresh();assert(access.blocked);assert.equal(access.current("draft"),null);invalid=false;refresh();
   act(()=>{stageMode="font";app.update(React.createElement(Harness))});
   await click("fd-run");await waitFor(()=>all("fd-face").length===4);
@@ -173,5 +213,5 @@ const refresh=()=>act(()=>app.update(React.createElement(Harness)));
   assert.deepEqual(Array.from(access.options,o=>o.key),["builtin"]);
   const built=(await access.prepare(["builtin"]))[0];assert.equal(built.profileId,"system-default");assert.equal(built.revision,null);
   act(()=>app.unmount());
-  console.log("PASS: actual React P0 UI + store gate/flush fresh revision, explicit A/B confirmation, stale cancellation, pair cleanup, FD single-face confirm/undo, protected built-in source and Unicode validation. Mock IPC only, no native acceptance.");
+  console.log("PASS: actual React P0 UI + store gate/flush native RGB normalization and fresh revision, genuine RGB/binding/profile changes rejected, explicit A/B confirmation, stale cancellation, pair cleanup, FD single-face confirm/undo, protected built-in source and Unicode validation. Mock IPC only, no native acceptance.");
 })().catch(e=>{console.error(e);process.exitCode=1});

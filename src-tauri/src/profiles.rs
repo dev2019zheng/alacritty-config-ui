@@ -444,7 +444,7 @@ fn open_graph(p: &Profile, m: &Manifest, state: &AppState) -> Result<Option<Conf
             .into_iter()
             .filter(|e| e.source.is_preset())
             .map(|e| e.path),
-    );
+    )?;
     if let Some(e) = m
         .profiles
         .iter()

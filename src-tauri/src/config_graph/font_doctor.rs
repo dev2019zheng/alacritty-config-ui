@@ -186,6 +186,8 @@ mod tests {
         let raw = "[font.normal]\nfamily = \"DejaVu Sans Mono\"\n# untouched\n[font.bold]\nunknown = true\n";
         fs::write(&root, raw).unwrap();
         let mut graph = ConfigGraph::load(&root).unwrap();
+        let root_id = fs::canonicalize(&root).unwrap();
+        assert_eq!(graph.root_path, root_id);
         let before = graph.clone();
         let revision = graph.revision();
         graph
@@ -196,7 +198,7 @@ mod tests {
         let staged = snapshot
             .documents
             .iter()
-            .find(|d| d.path == root)
+            .find(|d| d.path == root_id)
             .unwrap()
             .raw
             .as_ref()
@@ -216,7 +218,7 @@ mod tests {
             restored
                 .documents
                 .iter()
-                .find(|d| d.path == root)
+                .find(|d| d.path == root_id)
                 .unwrap()
                 .raw
                 .as_deref(),
@@ -279,6 +281,9 @@ mod tests {
         )
         .unwrap();
         let mut graph = ConfigGraph::load(&root).unwrap();
+        let root_id = fs::canonicalize(&root).unwrap();
+        let theme_id = fs::canonicalize(&theme).unwrap();
+        assert_eq!(graph.root_path, root_id);
         let revision = graph.revision();
         graph
             .stage_font_doctor_face(&revision, FontRole::Italic, "DejaVu Sans Mono", "Oblique")
@@ -288,7 +293,7 @@ mod tests {
             snapshot
                 .documents
                 .iter()
-                .find(|d| d.path == theme)
+                .find(|d| d.path == theme_id)
                 .unwrap()
                 .raw
                 .as_deref(),
@@ -297,7 +302,7 @@ mod tests {
         let root_draft = snapshot
             .documents
             .iter()
-            .find(|d| d.path == root)
+            .find(|d| d.path == root_id)
             .unwrap()
             .raw
             .as_ref()
@@ -320,14 +325,57 @@ mod tests {
         fs::write(&shared, raw).unwrap();
         fs::write(&root, "[general]\nimport=['base.toml']\n").unwrap();
         let mut graph = ConfigGraph::load(&root).unwrap();
-        graph.protected.insert(shared.clone());
+        let canonical = fs::canonicalize(&shared).unwrap();
+        let before = super::super::revision::root_identity(&canonical).unwrap();
+        let before_mtime = fs::metadata(&canonical).unwrap().modified().unwrap();
+        let before_permissions = fs::metadata(&canonical).unwrap().permissions();
+        let before_hash = super::super::revision::content_hash(raw);
+        // A deterministic symlink-parent alias exercises the same identity
+        // mismatch as /var -> /private/var, even on Linux. Windows may not
+        // permit symlink creation, so use the actual TempDir path there.
+        #[cfg(unix)]
+        let requested = {
+            let alias = directory.path().join("alias");
+            std::os::unix::fs::symlink(directory.path(), &alias).unwrap();
+            let requested = alias.join("base.toml");
+            assert_ne!(requested, canonical);
+            assert_eq!(fs::canonicalize(&requested).unwrap(), canonical);
+            requested
+        };
+        #[cfg(not(unix))]
+        let requested = shared.clone();
+        graph.protect_files([requested.clone()]).unwrap();
+        // Exercise preset/file protection independently before adding a
+        // shared-profile designation (which also legitimately protects it).
+        assert!(graph.protected.contains(&canonical));
+        assert!(graph.path_read_only(&canonical));
+        graph.protect_shared_files([requested]).unwrap();
+        assert!(graph.shared_source_paths().contains(&canonical));
+        let protected = graph.snapshot().unwrap();
+        assert!(
+            !protected
+                .documents
+                .iter()
+                .find(|d| d.path == canonical)
+                .unwrap()
+                .writable
+        );
         let rev = graph.revision();
         graph
             .stage_font_doctor_face(&rev, FontRole::Bold, "DejaVu Sans Mono", "Book")
             .unwrap();
         assert_eq!(fs::read_to_string(&shared).unwrap(), raw);
         graph.save().unwrap();
-        assert_eq!(fs::read_to_string(&shared).unwrap(), raw);
+        let actual = fs::read_to_string(&shared).unwrap();
+        assert_eq!(actual, raw);
+        assert_eq!(super::super::revision::content_hash(&actual), before_hash);
+        assert_eq!(
+            super::super::revision::root_identity(&canonical).unwrap(),
+            before
+        );
+        let after_metadata = fs::metadata(&canonical).unwrap();
+        assert_eq!(after_metadata.modified().unwrap(), before_mtime);
+        assert_eq!(after_metadata.permissions(), before_permissions);
         let restored = ConfigGraph::load(&root).unwrap();
         assert_eq!(restored.merged.font.bold.family, "DejaVu Sans Mono");
         assert_eq!(restored.merged.font.bold.style, "Book");

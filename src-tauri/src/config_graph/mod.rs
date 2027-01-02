@@ -1036,17 +1036,29 @@ impl ConfigGraph {
         )
     }
 
-    pub fn protect_presets(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
-        self.protect_files(paths);
+    pub fn protect_presets(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+        self.protect_files(paths)
     }
-    pub fn protect_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
-        self.protected.extend(paths);
+    /// Protection keys use the same canonical identity as loaded graph paths.
+    /// In particular macOS temp/home paths may be aliases through /var or
+    /// other symlink parents. Resolve all inputs before extending the set so
+    /// a failed normalization cannot leave a partially protected graph.
+    pub fn protect_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
+        let canonical = paths
+            .into_iter()
+            .map(|path| normalized(&path))
+            .collect::<Result<BTreeSet<_>>>()?;
+        self.protected.extend(canonical);
+        Ok(())
     }
     pub fn shared_source_paths(&self) -> &BTreeSet<PathBuf> {
         &self.shared_sources
     }
     pub fn protect_shared_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) -> Result<()> {
-        let paths = paths.into_iter().collect::<BTreeSet<_>>();
+        let paths = paths
+            .into_iter()
+            .map(|path| normalized(&path))
+            .collect::<Result<BTreeSet<_>>>()?;
         ensure!(
             paths
                 .iter()
